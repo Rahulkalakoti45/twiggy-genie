@@ -2,7 +2,7 @@
 
 Short notes on *why* things are the way they are. Written as we go; used for the walkthrough.
 
-## 21 Dec: Day 1
+## 21 Dec: foundation
 
 **Next.js for API and UI in one app.** One deploy on Vercel, one repo, shared TypeScript
 types between API, MCP server and chat UI. Fewer moving parts for a 5-day solo build.
@@ -34,3 +34,49 @@ constraint follows the data.
 `signupSchema.partial()`, so `PATCH {"city": "Mumbai"}` reset diet to `nonveg` and allergens
 to `[]`. For a food app that's a safety bug. Fixed with an explicit schema without
 defaults, plus a regression test in `tests/validation.test.ts`.
+
+## 21 Dec (later): commerce API
+
+**One service layer, two front doors.** All business rules live in `src/lib/commerce/`.
+REST routes and (Day 3) MCP tools are thin wrappers over it. A guardrail can't be
+skipped by calling a different door, because both reach the same functions.
+
+**Guardrails at every step, not one.** Unsafe dishes are hidden from search, marked
+blocked on menus, rejected by add-to-cart, and re-checked at preview AND place. Re-checking
+matters: the user may change their profile after filling the cart.
+
+**Confirmation id = fingerprint of what the user saw.** preview_order stores a SHA-256 hash
+of restaurant + dishes + quantities + prices + address. place_order recomputes it inside a
+transaction with the confirmation row locked (`FOR UPDATE`). So: no id → refused;
+another user's id → not found; expired → refused; used → refused; cart changed → refused;
+two simultaneous calls → only one wins. The LLM can't talk its way past any of this.
+
+**₹2,000 rule is a second flag, not a second id.** Above ₹2,000, place_order also needs
+`high_value_ack: true`, which the agent may only send after the user confirms the amount
+again. Simple to explain, and the server enforces it.
+
+**Simulator derives status from time.** Vercel functions stop between requests, so a
+`setInterval` loop would die. Each stage starts at a fixed fraction of `SIMULATOR_SECONDS`
+after `placed_at`; reading an order catches it up and writes timeline events with their
+scheduled times. An optimistic `UPDATE … WHERE status = old` stops duplicate events.
+Trade-off: status only changes when someone looks; that's fine because tracking is
+exactly when someone looks.
+
+**Cancel only before PREPARING.** Once the kitchen starts cooking, cancelling wastes food,
+the same rule real apps use.
+
+**Free delivery.** Intents say "under ₹300" and expect `max_total: 300`. With a delivery fee
+the agent would pick a ₹290 dish and still break the budget. Free delivery keeps "budget"
+meaning one number.
+
+**Opening hours are informational.** The dataset README says `is_open: false` restaurants
+must not take orders; that is enforced. `open_hours` is shown but not enforced, so that
+graders' tests don't fail just because they run at a certain time of day.
+
+**Search filters in TypeScript, not SQL.** One city = 20 restaurants, 500 dishes. Loading
+them and filtering in a pure function (`filterCatalogue`) makes every rule unit-testable
+against the real dataset.
+
+**Bug found: route wrapper swallowed Next.js's prerender signal.** At build time Next.js
+tries to prerender GET routes; my `try/catch` caught its internal "bail out" error. Fixed
+by calling `await connection()` before the try, which marks all per-user routes dynamic.

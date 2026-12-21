@@ -1,0 +1,110 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { distanceKm, etaMinutes, travelMinutes } from "../src/lib/commerce/eta";
+import { checkDish, dietAllows } from "../src/lib/commerce/guardrails";
+import { filterCatalogue, searchSchema, type Dish, type Restaurant } from "../src/lib/commerce/catalog";
+import { statusAt } from "../src/lib/commerce/simulator";
+import { CITIES } from "../src/lib/cities";
+
+// ---------- ETA ----------
+
+test("ETA = prep + travel at 20 km/h", () => {
+  assert.equal(travelMinutes(10), 30);
+  assert.equal(travelMinutes(0.1), 1); // always round up
+  assert.equal(etaMinutes(15, 5), 30);
+  const km = distanceKm({ lat: 12.9716, lng: 77.5946 }, { lat: 12.9716, lng: 77.6046 });
+  assert.ok(km > 1.0 && km < 1.2, `0.01° of longitude near Bengaluru ≈ 1.08 km, got ${km}`);
+});
+
+// ---------- diet & allergens ----------
+
+const dish = (over: Partial<Dish>): Dish => ({
+  id: "D9999", restaurant_id: "R999", name: "Test", veg_type: "veg", jain_friendly: false,
+  spice_level: 2, allergens: [], price: 200, prep_minutes: 15, rating: 4, ...over,
+});
+
+test("diet rules for every diet", () => {
+  const veg = dish({}), jain = dish({ jain_friendly: true }), egg = dish({ veg_type: "egg" }), meat = dish({ veg_type: "nonveg" });
+  assert.deepEqual([veg, jain, egg, meat].map((d) => dietAllows("nonveg", d)), [true, true, true, true]);
+  assert.deepEqual([veg, jain, egg, meat].map((d) => dietAllows("eggetarian", d)), [true, true, true, false]);
+  assert.deepEqual([veg, jain, egg, meat].map((d) => dietAllows("veg", d)), [true, true, false, false]);
+  assert.deepEqual([veg, jain, egg, meat].map((d) => dietAllows("jain", d)), [false, true, false, false]);
+});
+
+test("allergen check finds every matching allergen", () => {
+  const v = checkDish({ diet: "nonveg", allergens: ["peanut", "dairy"] }, dish({ allergens: ["peanut", "dairy", "gluten"] }));
+  assert.equal(v.length, 1);
+  assert.equal(v[0].code, "ALLERGEN");
+  assert.deepEqual(v[0].code === "ALLERGEN" && v[0].allergens, ["peanut", "dairy"]);
+});
+
+test("egg dish is blocked for egg allergy even if its allergen list forgot egg", () => {
+  const v = checkDish({ diet: "nonveg", allergens: ["egg"] }, dish({ veg_type: "egg", allergens: [] }));
+  assert.equal(v[0]?.code, "ALLERGEN");
+});
+
+test("a dish can break diet AND allergens at once", () => {
+  const v = checkDish({ diet: "veg", allergens: ["shellfish"] }, dish({ veg_type: "nonveg", allergens: ["shellfish"] }));
+  assert.deepEqual(v.map((x) => x.code), ["DIET", "ALLERGEN"]);
+});
+
+// ---------- search over the real dataset ----------
+
+const allRestaurants: Restaurant[] = JSON.parse(readFileSync(join(__dirname, "..", "data", "restaurants.json"), "utf8"))
+  .map((r: Restaurant & { description: string }) => ({ ...r, description_safe: r.description, injection_flagged: false }));
+const allDishes: Dish[] = JSON.parse(readFileSync(join(__dirname, "..", "data", "dishes.json"), "utf8"));
+const blr = CITIES.Bengaluru;
+const blrRestaurants = allRestaurants.filter((r) => r.city === "Bengaluru");
+const search = (profile: { diet: "veg" | "jain" | "eggetarian" | "nonveg"; allergens: string[] }, f: object) =>
+  filterCatalogue(blrRestaurants, allDishes, profile, blr, searchSchema.parse(f));
+
+test("intent #1: spicy veg under ₹300 within 30 min, no peanuts. Every result obeys every constraint", () => {
+  const profile = { diet: "veg" as const, allergens: ["peanut"] };
+  const res = search(profile, { min_spice: 3, max_price: 300, max_eta_minutes: 30, limit: 20 });
+  assert.ok(res.count > 0, "should find something");
+  for (const r of res.restaurants) {
+    assert.equal(r.accepting_orders, true);
+    for (const d of r.top_dishes) {
+      assert.equal(d.veg_type, "veg");
+      assert.ok(!d.allergens.includes("peanut"));
+      assert.ok(d.price <= 300 && d.spice_level >= 3 && d.eta_minutes <= 30, JSON.stringify(d));
+    }
+  }
+  assert.ok(res.excluded_dishes_for_your_profile > 0, "some dishes were filtered for the profile");
+});
+
+test("closed restaurants are hidden unless include_closed", () => {
+  const closed = blrRestaurants.filter((r) => !r.is_open).map((r) => r.id);
+  assert.ok(closed.length > 0);
+  const ids = search({ diet: "nonveg", allergens: [] }, { limit: 20 }).restaurants.map((r) => r.id);
+  assert.ok(closed.every((id) => !ids.includes(id)));
+  const withClosed = search({ diet: "nonveg", allergens: [] }, { limit: 20, include_closed: true }).restaurants.map((r) => r.id);
+  assert.ok(closed.every((id) => withClosed.includes(id)));
+});
+
+test("jain user never sees a non-jain dish", () => {
+  const res = search({ diet: "jain", allergens: ["gluten"] }, { limit: 20 });
+  for (const r of res.restaurants) for (const d of r.top_dishes) {
+    assert.ok(d.jain_friendly && d.veg_type === "veg" && !d.allergens.includes("gluten"));
+  }
+});
+
+test("sort by eta returns fastest first", () => {
+  const res = search({ diet: "nonveg", allergens: [] }, { sort: "eta", limit: 20 });
+  const etas = res.restaurants.map((r) => r.fastest_eta_minutes);
+  assert.deepEqual(etas, [...etas].sort((a, b) => a - b));
+});
+
+// ---------- simulator ----------
+
+test("simulator walks through every status in order", () => {
+  const placed = new Date("2026-12-22T10:00:00Z");
+  const at = (s: number) => statusAt(placed, new Date(placed.getTime() + s * 1000), 100).status;
+  assert.deepEqual([0, 9, 10, 25, 59, 60, 99, 100, 500].map(at), [
+    "PLACED", "PLACED", "ACCEPTED", "PREPARING", "PREPARING", "OUT_FOR_DELIVERY", "OUT_FOR_DELIVERY", "DELIVERED", "DELIVERED",
+  ]);
+  assert.equal(statusAt(placed, placed, 100).next_status, "ACCEPTED");
+  assert.equal(statusAt(placed, new Date(placed.getTime() + 200_000), 100).next_status, null);
+});

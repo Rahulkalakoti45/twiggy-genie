@@ -36,29 +36,50 @@ npm run dev
 npm test
 ```
 
-## API (so far)
+## API
 
-| Method | Path | Auth | Purpose |
-|---|---|---|---|
-| POST | `/api/eval/token` | none | Create a test user from a profile, return a token |
-| POST | `/api/auth/signup` | none | Sign up (email, password, name, diet, allergens, city, address, default_budget) |
-| POST | `/api/auth/login` | none | Log in, returns a token and sets an HttpOnly cookie |
-| POST | `/api/auth/logout` | token | Revoke the current session |
-| GET / PATCH | `/api/me` | token | Read / update profile |
-| GET | `/api/health` | none | App + database check |
+All routes except `/api/eval/token`, `/api/auth/*` and `/api/health` need `Authorization: Bearer <token>`
+(or the web session cookie). Errors always look like `{"error": {"code": "...", "message": "..."}}`.
 
-Errors always look like `{"error": {"code": "...", "message": "..."}}`.
-
-## Feature status
-
-| Req | Feature | Status |
+| Method | Path | Purpose |
 |---|---|---|
-| M1 | Auth and profile | ✅ signup, login, logout, profile; per-user tokens |
-| M2 | Commerce API | 🟡 schema + seed done; search, cart, orders next |
-| M3 | MCP server | ⏳ |
-| M4 | Genie agent | ⏳ |
-| M5 | Guardrails in code | 🟡 injection sanitizer at seed time (8/8 caught); cart checks next |
-| M6 | Evals | ⏳ |
+| POST | `/api/eval/token` | Create a test user from a profile, return a token |
+| POST | `/api/auth/signup` · `/api/auth/login` · `/api/auth/logout` | Accounts |
+| GET / PATCH | `/api/me` | Read / update profile (diet, allergens, city, address, default budget) |
+| GET | `/api/restaurants` | Search: `query, cuisine, veg_only, max_price, min_rating, max_eta_minutes, min_spice, max_spice, include_closed, sort=rating\|eta\|price, limit` |
+| GET | `/api/restaurants/:id/menu` | Full menu; each dish marked `allowed_for_you` with `blocked_reasons` |
+| GET / DELETE | `/api/cart` | View / empty cart |
+| POST | `/api/cart/items` | `{dish_id, quantity, replace_cart}` |
+| PATCH / DELETE | `/api/cart/items/:dishId` | Set quantity (0 removes) / remove |
+| POST | `/api/orders/preview` | Final cart + total + ETA + `confirmation_id` (valid 10 min) |
+| POST | `/api/orders` | `{confirmation_id, high_value_ack}` → place order |
+| GET | `/api/orders` · `/api/orders/:id` | List / track (status, timeline, next status and when) |
+| POST | `/api/orders/:id/cancel` | Cancel while `PLACED` or `ACCEPTED` |
+| GET | `/api/health` | App + database check |
+
+### Business rules (enforced in `src/lib/commerce/`, not in prompts)
+
+- **ETA** = slowest dish's prep time + travel time (haversine distance at 20 km/h).
+- **Diet**: veg → veg only; eggetarian → veg + egg; Jain → veg and `jain_friendly`; non-veg → all.
+- **Allergens**: a dish containing any of the user's allergens is hidden from search, marked
+  blocked on menus, rejected by add-to-cart (`422 ALLERGEN_VIOLATION`), and re-checked at preview and place.
+- **Closed restaurants** (`is_open: false`) are hidden from search and can't take items or orders.
+- **One restaurant per cart**; switching needs `replace_cart: true` after asking the user.
+- **Confirmation id**: `place_order` needs an unexpired, unused id from `preview_order`, issued to the
+  same user for the exact same cart (a SHA-256 fingerprint of restaurant, items, quantities, prices, address).
+  Any cart change → `CART_CHANGED`.
+- **Above ₹2,000** the order also needs `high_value_ack: true`, i.e. a second explicit yes.
+- **Delivery is free**, so "under ₹300" means the total the user pays.
+- **Order simulator**: PLACED → ACCEPTED (10%) → PREPARING (25%) → OUT_FOR_DELIVERY (60%) → DELIVERED (100%)
+  of `SIMULATOR_SECONDS` (default 240 s, so demos finish in 4 minutes). Status is worked out from
+  `placed_at` whenever an order is read, so it works on serverless hosting with no background jobs.
+
+## Tests
+
+```bash
+npm test                                   # unit tests (guardrails, ETA, search, simulator, sanitizer)
+BASE_URL=http://localhost:3000 npm run smoke   # 29 end-to-end API checks (works against the live URL too)
+```
 
 ## Dataset notes
 
@@ -72,3 +93,4 @@ Errors always look like `{"error": {"code": "...", "message": "..."}}`.
 | Day | Tool | What for | What I changed / rejected |
 |---|---|---|---|
 | 21 Dec | Claude Code | Scaffold, schema, auth routes, seed, tests | Rejected Prisma 8 RC (unstable) for plain `pg` + SQL; found and fixed a Zod `partial()` bug that wiped allergens on profile update |
+| 21 Dec | Claude Code | Commerce service layer, REST routes, unit + smoke tests | Chose time-derived simulator over timers (serverless); made delivery free so budgets mean the total; fixed route wrapper swallowing Next.js prerender signal |

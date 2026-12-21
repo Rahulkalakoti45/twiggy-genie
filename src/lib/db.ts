@@ -20,6 +20,9 @@ export function pool(): Pool {
   return globalForDb.pgPool;
 }
 
+/** Either the pool or a client inside a transaction: both have .query(). */
+export type Queryable = Pool | PoolClient;
+
 /** Run one parameterised query. Always use $1, $2… placeholders, never string concatenation. */
 export async function query<T extends QueryResultRow>(text: string, params: unknown[] = []): Promise<T[]> {
   const res = await pool().query<T>(text, params);
