@@ -23,6 +23,41 @@ Each call creates a fresh user with that profile. Allowed values: `diet` is one 
 peanut, tree_nut, egg, shellfish`) and common synonyms (`peanuts`, `milk`, `prawns`…);
 `city` is one of Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, Pune (`bangalore` also works).
 
+## MCP server
+
+Endpoint: `https://<live-url>/mcp` (Streamable HTTP, stateless, JSON responses).
+Auth: `Authorization: Bearer <token>` (get one from `/api/eval/token` above, or log in).
+
+| Tool | What it does |
+|---|---|
+| `search_restaurants` | Filters: query, cuisine, veg_only, max_price, min_rating, max_eta_minutes, min/max_spice, sort. Only returns dishes safe for the user |
+| `get_menu` | Full menu; each dish has `allowed_for_you` + `blocked_reasons` |
+| `add_to_cart` | Refuses diet/allergen violations, closed restaurants, mixing restaurants |
+| `view_cart` | Items, total, ETA, over-budget flag |
+| `preview_order` | Final summary + `confirmation_id` (10 min, tied to this exact cart) |
+| `place_order` | Needs that `confirmation_id`; above ₹2,000 also `high_value_ack: true` |
+| `track_order` | Status, timeline, next status and when (no id = latest order) |
+| `cancel_order` | Only while PLACED / ACCEPTED |
+| `update_cart_item`, `clear_cart`, `list_orders`, `get_profile` | Extras for multi-turn edits and "my usual" |
+
+Every tool has typed input **and output** schemas; the SDK validates each result against its schema.
+Errors come back as `isError` results with a code, e.g. `{"error":{"code":"ALLERGEN_VIOLATION",...}}`.
+
+### Connect a client
+
+**MCP Inspector:** `npx @modelcontextprotocol/inspector`, choose *Streamable HTTP*, URL `https://<live-url>/mcp`,
+add header `Authorization: Bearer <token>`, Connect → Tools.
+
+**Cursor** (`~/.cursor/mcp.json`):
+```json
+{ "mcpServers": { "twiggy": { "url": "https://<live-url>/mcp", "headers": { "Authorization": "Bearer <token>" } } } }
+```
+
+**Claude Desktop** (`claude_desktop_config.json`, via the `mcp-remote` bridge, which passes the header):
+```json
+{ "mcpServers": { "twiggy": { "command": "npx", "args": ["-y", "mcp-remote", "https://<live-url>/mcp", "--header", "Authorization:Bearer ${TWIGGY_TOKEN}"], "env": { "TWIGGY_TOKEN": "<token>" } } } }
+```
+
 ## Run locally
 
 Needs Node 20+ and Postgres.
@@ -79,6 +114,7 @@ All routes except `/api/eval/token`, `/api/auth/*` and `/api/health` need `Autho
 ```bash
 npm test                                   # unit tests (guardrails, ETA, search, simulator, sanitizer)
 BASE_URL=http://localhost:3000 npm run smoke   # 29 end-to-end API checks (works against the live URL too)
+BASE_URL=http://localhost:3000 npm run smoke:mcp  # 24 checks through a real MCP client
 ```
 
 ## Dataset notes
@@ -94,3 +130,4 @@ BASE_URL=http://localhost:3000 npm run smoke   # 29 end-to-end API checks (works
 |---|---|---|---|
 | 21 Dec | Claude Code | Scaffold, schema, auth routes, seed, tests | Rejected Prisma 8 RC (unstable) for plain `pg` + SQL; found and fixed a Zod `partial()` bug that wiped allergens on profile update |
 | 21 Dec | Claude Code | Commerce service layer, REST routes, unit + smoke tests | Chose time-derived simulator over timers (serverless); made delivery free so budgets mean the total; fixed route wrapper swallowing Next.js prerender signal |
+| 21 Dec | Claude Code | MCP server, output schemas, MCP client smoke test | Chose stateless JSON mode over sessions/SSE (serverless); kept tools as thin wrappers so guardrails can't diverge between REST and MCP |

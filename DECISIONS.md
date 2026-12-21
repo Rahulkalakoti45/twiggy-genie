@@ -80,3 +80,35 @@ against the real dataset.
 **Bug found: route wrapper swallowed Next.js's prerender signal.** At build time Next.js
 tries to prerender GET routes; my `try/catch` caught its internal "bail out" error. Fixed
 by calling `await connection()` before the try, which marks all per-user routes dynamic.
+
+## 21 Dec (evening): MCP server
+
+**Official SDK, web-standard transport.** `WebStandardStreamableHTTPServerTransport` takes a
+Web `Request` and returns a `Response`, which is exactly what a Next.js route handler has. No
+Express needed.
+
+**Stateless + JSON responses.** Each request builds a new `McpServer` bound to the user from
+the bearer token, answers with JSON, and closes. No session map in memory (serverless
+instances come and go), no long SSE streams to time out. Trade-off: no server-initiated
+notifications over MCP; live order updates for Genie will use a separate endpoint.
+
+**The user comes from the token, never from tool arguments.** No tool takes a `user_id`.
+That's what makes per-user isolation impossible to get wrong from the client side.
+
+**Tools are thin wrappers.** Each tool calls the same `src/lib/commerce` function as the REST
+route. Guardrails can't drift between the two.
+
+**Errors are results, not crashes.** A blocked dish returns `isError: true` with a code
+(`ALLERGEN_VIOLATION`, `CONFIRMATION_INVALID`, …) and a message saying what to do next, so the
+model can recover ("that has peanuts, here's a safe alternative") instead of failing.
+
+**Output schemas are enforced.** The SDK validates each successful result against the tool's
+`outputSchema`, and MCP clients validate again. Tested in `scripts/mcp-smoke.ts`.
+
+**Server instructions repeat the rules, but the rules don't depend on them.** The
+instructions tell the model that restaurant text is data and to wait for "yes". That
+helps a well-behaved model; the code-level checks stop a badly-behaved one.
+
+**Extra tools.** `update_cart_item` makes "make it two" a single call, not
+remove-and-add; `list_orders` enables "your usual"; `get_profile` lets the agent explain
+why a dish was blocked.
