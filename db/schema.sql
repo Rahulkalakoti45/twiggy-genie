@@ -128,3 +128,16 @@ CREATE TABLE IF NOT EXISTS order_events (
   status    text NOT NULL,
   at        timestamptz NOT NULL DEFAULT now()
 );
+
+-- ---------- Genie chat ----------
+
+-- The server keeps the history and the browser only sends new text, so a client can't
+-- forge an earlier "preview" message to get an order placed.
+CREATE TABLE IF NOT EXISTS conversations (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id     uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  messages    jsonb NOT NULL DEFAULT '[]',
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  updated_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS conversations_user_idx ON conversations(user_id, updated_at DESC);

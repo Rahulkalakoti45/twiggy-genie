@@ -1,0 +1,206 @@
+// One Genie turn: user text in, a stream of UI message chunks out.
+//
+// decide() (gate.ts) picks the path first, in code:
+//   place             a real "yes" to our own question → we call place_order, no LLM involved
+//   reconfirm_amount  first "yes" to a total above ₹2,000 → we ask again
+//   agent             everything else → the LLM works with the MCP tools, minus place_order
+import {
+  convertToModelMessages, createUIMessageStream, generateId, hasToolCall, isStepCount, pruneMessages, streamText, toUIMessageStream,
+  type LanguageModel, type StopCondition, type ToolSet, type UIMessageStreamWriter,
+} from "ai";
+import type { User } from "../auth";
+import { viewCart } from "../commerce/cart";
+import { HIGH_VALUE_THRESHOLD } from "../commerce/guardrails";
+import { decide, isErrorOutput, type ConfirmRequest, type GenieMessage, type TurnMetadata } from "./gate";
+import { buildPrompt } from "./prompt";
+import { connectTwiggy, type ToolOutput, type Twiggy } from "./tools";
+
+const MAX_STEPS = 10;
+const HISTORY_MESSAGES = 12;
+const UNSURE = "I lost the connection while placing that order, so I'm not sure it went through. Ask me \"where's my order?\" before trying again.";
+const BUSY = "Sorry, I'm having trouble thinking right now. Nothing was ordered. Please try again in a minute.";
+
+type Writer = UIMessageStreamWriter<GenieMessage>;
+
+export type TurnInput = {
+  user: User;
+  token: string;
+  mcpUrl: string;
+  model: () => LanguageModel;
+  history: GenieMessage[];
+  text: string;
+  /** Filled by the model wrapper with the id of the model that answered. */
+  usedModel?: () => string | undefined;
+  onSave: (messages: GenieMessage[]) => Promise<void>;
+};
+
+export function runTurn(input: TurnInput) {
+  const started = Date.now();
+  const userMessage: GenieMessage = { id: generateId(), role: "user", parts: [{ type: "text", text: input.text }] };
+  const messages = [...input.history, userMessage];
+
+  return createUIMessageStream<GenieMessage>({
+    originalMessages: messages,
+    generateId,
+    onError: (err) => {
+      console.error("Genie turn failed", err);
+      return BUSY;
+    },
+    onEnd: ({ messages: all }) => input.onSave(all),
+    execute: async ({ writer }) => {
+      writer.write({ type: "start" });
+      let twiggy: Twiggy | undefined;
+      let placing = false;
+      const stats: TurnMetadata = { steps: 0, tool_calls: 0, input_tokens: 0, output_tokens: 0 };
+      try {
+        const cart = await viewCart(input.user);
+        const decision = decide(input.history, input.text, cart.empty);
+
+        if (decision.kind === "reconfirm_amount") {
+          askHighValue(writer, decision.confirm);
+        } else {
+          twiggy = await connectTwiggy(input.mcpUrl, input.token);
+          if (decision.kind === "place") {
+            placing = true;
+            await place(writer, twiggy, decision.confirm, stats);
+          } else await think(writer, twiggy, input, messages, decision, buildPrompt(input.user, cart, decision.limit), stats);
+        }
+      } catch (err) {
+        console.error("Genie turn failed", err);
+        say(writer, placing ? UNSURE : BUSY); // never claim "nothing was ordered" when we can't know
+      } finally {
+        await twiggy?.close().catch(() => {});
+      }
+      writer.write({
+        type: "finish",
+        messageMetadata: { ...stats, model: stats.steps ? input.usedModel?.() : undefined, latency_ms: Date.now() - started },
+      });
+    },
+  });
+}
+
+// ---------- the LLM path ----------
+
+async function think(
+  writer: Writer, twiggy: Twiggy, input: TurnInput, messages: GenieMessage[],
+  decision: { mustAsk: boolean; mayAsk: boolean; mayCancel: boolean; limit: number | null }, instructions: string, stats: TurnMetadata,
+) {
+  const tools = await twiggy.toolsForModel(decision.limit);
+  const activeTools = Object.keys(tools).filter(
+    (name) => (name !== "ask_user" || decision.mayAsk) && (name !== "cancel_order" || decision.mayCancel),
+  );
+
+  const history = pruneMessages({
+    messages: await convertToModelMessages(messages.slice(-HISTORY_MESSAGES), { tools, ignoreIncompleteToolCalls: true }),
+    reasoning: "all",
+    toolCalls: "before-last-3-messages", // the prompt carries the live cart, so old results are dead weight
+  });
+
+  const result = streamText({
+    model: input.model(),
+    instructions,
+    messages: history,
+    tools,
+    activeTools,
+    prepareStep: ({ stepNumber }) =>
+      decision.mustAsk && stepNumber === 0 ? { toolChoice: { type: "tool", toolName: "ask_user" }, activeTools: ["ask_user"] } : {},
+    stopWhen: [isStepCount(MAX_STEPS), hasToolCall("ask_user"), previewReady],
+    maxRetries: 0, // the fallback chain is our retry
+    temperature: 0.3,
+    onError: () => {}, // reported once, below
+  });
+
+  const chunks = toUIMessageStream({ stream: result.stream, sendStart: false, sendFinish: false, sendReasoning: false }).getReader();
+  for (;;) {
+    const { done, value: chunk } = await chunks.read();
+    if (done) break;
+    if (chunk.type === "error") throw new Error("The model stream failed");
+    writer.write(chunk as Parameters<Writer["write"]>[0]);
+  }
+
+  const steps = await result.steps;
+  const usage = await result.usage;
+  const calls = steps.flatMap((s) => s.toolCalls);
+  Object.assign(stats, {
+    steps: steps.length, tool_calls: calls.length,
+    input_tokens: usage.inputTokens ?? 0, output_tokens: usage.outputTokens ?? 0,
+  });
+
+  // What ends the turn is written by code, so the question the user says "yes" to is always ours.
+  const last = steps.at(-1);
+  const preview = last?.toolResults.find((r) => r.toolName === "preview_order")?.output as ToolOutput | undefined;
+  const asked = last?.toolCalls.find((c) => c.toolName === "ask_user")?.input as { question?: string; options?: string[] } | undefined;
+  if (preview && !isErrorOutput(preview)) showPreview(writer, preview);
+  else if (asked?.question) {
+    say(writer, asked.question + (asked.options?.length ? `\n${asked.options.map((o) => `• ${o}`).join("\n")}` : ""));
+    writer.write({ type: "data-asked", data: { question: asked.question } });
+  } else if (!last?.text.trim()) {
+    say(writer, "I couldn't find a good match for that. Could you try a different dish, price or cuisine?");
+  }
+}
+
+/** Stop as soon as there's a valid preview: the next word belongs to the user. */
+const previewReady: StopCondition<ToolSet> = ({ steps }) =>
+  !!steps.at(-1)?.toolResults.some((r) => r.toolName === "preview_order" && !isErrorOutput(r.output));
+
+// ---------- the code-only path: previews and orders ----------
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+function showPreview(writer: Writer, p: any) {
+  const items = p.items.map((i: any) => `${i.quantity} × ${i.name} (₹${i.line_total})`).join(", ");
+  const budget = p.over_budget ? ` That's over your usual ₹${p.budget} budget.` : "";
+  say(writer, `${items} from ${p.restaurant.name}.\nTotal ₹${p.total}, about ${p.eta_minutes} min, to ${p.address}.${budget}\n\nShall I place this order? Reply "yes" to confirm.`);
+  writer.write({
+    type: "data-confirm",
+    data: { confirmation_id: p.confirmation_id, total: p.total, stage: "order", requires_high_value_ack: p.requires_high_value_ack },
+  });
+}
+
+function askHighValue(writer: Writer, confirm: ConfirmRequest) {
+  say(writer, `Just checking, because this is above ₹${HIGH_VALUE_THRESHOLD}: the total is ₹${confirm.total}. Reply "yes" once more to place it.`);
+  writer.write({ type: "data-confirm", data: { ...confirm, stage: "high_value" } });
+}
+
+async function place(writer: Writer, twiggy: Twiggy, confirm: ConfirmRequest, stats: TurnMetadata) {
+  const order: any = await callAndShow(writer, twiggy, stats, "place_order", {
+    confirmation_id: confirm.confirmation_id,
+    high_value_ack: confirm.stage === "high_value", // true only after the second yes
+  });
+  if (!isErrorOutput(order)) {
+    say(writer, `Order placed! 🎉 ${order.restaurant.name}, ₹${order.total}, arriving in about ${order.eta_minutes} min. Ask me "where's my order?" any time.`);
+    return;
+  }
+  if (order.error.code === "CONFIRMATION_USED") {
+    say(writer, "That order is already placed. Ask me \"where's my order?\" to see its status.");
+    return;
+  }
+  // Expired, or the cart changed in another tab: show the current truth and ask again.
+  if (order.error.code === "CONFIRMATION_EXPIRED" || order.error.code === "CART_CHANGED") {
+    const fresh = await callAndShow(writer, twiggy, stats, "preview_order", {});
+    if (!isErrorOutput(fresh)) {
+      say(writer, order.error.code === "CART_CHANGED" ? "Your cart changed since that preview, so here it is again." : "That preview expired, so here's a fresh one.");
+      showPreview(writer, fresh);
+      return;
+    }
+    say(writer, `I couldn't place it: ${fresh.error.message}.`);
+    return;
+  }
+  say(writer, `I couldn't place it: ${order.error.message}`);
+}
+
+/** Call a tool from code and show it in the same visible trace as the model's calls. */
+async function callAndShow(writer: Writer, twiggy: Twiggy, stats: TurnMetadata, toolName: string, args: Record<string, unknown>) {
+  const toolCallId = generateId();
+  writer.write({ type: "tool-input-available", toolCallId, toolName, input: args, dynamic: true });
+  stats.tool_calls = (stats.tool_calls ?? 0) + 1;
+  const output = await twiggy.call(toolName, args);
+  writer.write({ type: "tool-output-available", toolCallId, output, dynamic: true });
+  return output;
+}
+
+function say(writer: Writer, text: string) {
+  const id = generateId();
+  writer.write({ type: "text-start", id });
+  writer.write({ type: "text-delta", id, delta: text });
+  writer.write({ type: "text-end", id });
+}
