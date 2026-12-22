@@ -6,12 +6,12 @@ Order food from any AI assistant over MCP. Three pieces:
 2. **Twiggy MCP server**: remote (Streamable HTTP) at `/mcp`, bearer token per user.
 3. **Genie**: Twiggy's own web chat agent, using the same MCP tools.
 
-> Live link: _coming soon_ · Architecture: see `ARCHITECTURE.md` (in progress)
+> Live link: **https://twiggy-genie-umber.vercel.app** · Architecture: see `ARCHITECTURE.md` (in progress)
 
 ## Get a test token (for graders)
 
 ```bash
-curl -X POST https://<live-url>/api/eval/token \
+curl -X POST https://twiggy-genie-umber.vercel.app/api/eval/token \
   -H 'content-type: application/json' \
   -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
 # → {"token":"tg_...","user_id":"...","expires_at":"..."}
@@ -25,7 +25,7 @@ peanut, tree_nut, egg, shellfish`) and common synonyms (`peanuts`, `milk`, `praw
 
 ## MCP server
 
-Endpoint: `https://<live-url>/mcp` (Streamable HTTP, stateless, JSON responses).
+Endpoint: `https://twiggy-genie-umber.vercel.app/mcp` (Streamable HTTP, stateless, JSON responses).
 Auth: `Authorization: Bearer <token>` (get one from `/api/eval/token` above, or log in).
 
 | Tool | What it does |
@@ -45,17 +45,39 @@ Errors come back as `isError` results with a code, e.g. `{"error":{"code":"ALLER
 
 ### Connect a client
 
-**MCP Inspector:** `npx @modelcontextprotocol/inspector`, choose *Streamable HTTP*, URL `https://<live-url>/mcp`,
+**MCP Inspector:** `npx @modelcontextprotocol/inspector`, choose *Streamable HTTP*, URL `https://twiggy-genie-umber.vercel.app/mcp`,
 add header `Authorization: Bearer <token>`, Connect → Tools.
 
 **Cursor** (`~/.cursor/mcp.json`):
 ```json
-{ "mcpServers": { "twiggy": { "url": "https://<live-url>/mcp", "headers": { "Authorization": "Bearer <token>" } } } }
+{ "mcpServers": { "twiggy": { "url": "https://twiggy-genie-umber.vercel.app/mcp", "headers": { "Authorization": "Bearer <token>" } } } }
 ```
 
 **Claude Desktop** (`claude_desktop_config.json`, via the `mcp-remote` bridge, which passes the header):
 ```json
-{ "mcpServers": { "twiggy": { "command": "npx", "args": ["-y", "mcp-remote", "https://<live-url>/mcp", "--header", "Authorization:Bearer ${TWIGGY_TOKEN}"], "env": { "TWIGGY_TOKEN": "<token>" } } } }
+{ "mcpServers": { "twiggy": { "command": "npx", "args": ["-y", "mcp-remote", "https://twiggy-genie-umber.vercel.app/mcp", "--header", "Authorization:Bearer ${TWIGGY_TOKEN}"], "env": { "TWIGGY_TOKEN": "<token>" } } } }
+```
+
+## Genie agent
+
+`POST /api/chat` with `{"message": "...", "conversation_id": "..."}` streams the reply, including every
+tool call. The conversation id comes back in the `x-conversation-id` header. Genie is a normal MCP
+client of our own `/mcp`, using the user's own token.
+
+Code, not the model, makes these decisions (`src/lib/genie/gate.ts`):
+
+- **Placing an order.** The model has no `place_order` tool. Code places the order when the user's whole
+  message is a "yes" (or "haan ji", "go ahead") right after our own confirmation question.
+- **Above ₹2,000.** The first yes gets a second question; only the second yes places the order.
+- **Ask or act.** Nothing concrete to go on ("something nice", or "make it two" with an empty cart) → it
+  must ask. Anything concrete → the model acts, and it can't ask two questions in a row.
+- **"Under 300".** A preview above the total the user stated is sent back to the model to fix.
+- **Cancelling.** `cancel_order` is only available when the user's message is about cancelling.
+
+LLMs are tried in order (`GENIE_MODELS`), moving on after an error, a rate limit or 15 s of silence.
+
+```bash
+npm run chat -- '{"diet":"veg","allergens":[],"city":"Pune","budget":400}' "order 10 paneer butter masala" "yes" "yes"
 ```
 
 ## Run locally
@@ -90,6 +112,7 @@ All routes except `/api/eval/token`, `/api/auth/*` and `/api/health` need `Autho
 | POST | `/api/orders` | `{confirmation_id, high_value_ack}` → place order |
 | GET | `/api/orders` · `/api/orders/:id` | List / track (status, timeline, next status and when) |
 | POST | `/api/orders/:id/cancel` | Cancel while `PLACED` or `ACCEPTED` |
+| POST / GET | `/api/chat` | Talk to Genie (streamed) / reload a conversation with `?id=` |
 | GET | `/api/health` | App + database check |
 
 ### Business rules (enforced in `src/lib/commerce/`, not in prompts)
@@ -112,10 +135,19 @@ All routes except `/api/eval/token`, `/api/auth/*` and `/api/health` need `Autho
 ## Tests
 
 ```bash
-npm test                                   # unit tests (guardrails, ETA, search, simulator, sanitizer)
+npm test                                   # unit tests (guardrails, ETA, search, simulator, sanitizer, Genie's rules, model fallback)
 BASE_URL=http://localhost:3000 npm run smoke   # 29 end-to-end API checks (works against the live URL too)
 BASE_URL=http://localhost:3000 npm run smoke:mcp  # 24 checks through a real MCP client
 ```
+
+## Feature status
+
+| Feature | Status |
+|---|---|
+| M1 auth + profile · M2 commerce API · M3 MCP server | ✅ |
+| M4 Genie agent | 🟡 chat API done; web UI (chat, cart panel) next |
+| M5 guardrails in code | 🟡 enforced for the saved profile; allergies mentioned only in chat are not yet enforced in code |
+| M6 evals | ⏳ |
 
 ## Dataset notes
 
@@ -131,3 +163,4 @@ BASE_URL=http://localhost:3000 npm run smoke:mcp  # 24 checks through a real MCP
 | 21 Dec | Claude Code | Scaffold, schema, auth routes, seed, tests | Rejected Prisma 8 RC (unstable) for plain `pg` + SQL; found and fixed a Zod `partial()` bug that wiped allergens on profile update |
 | 21 Dec | Claude Code | Commerce service layer, REST routes, unit + smoke tests | Chose time-derived simulator over timers (serverless); made delivery free so budgets mean the total; fixed route wrapper swallowing Next.js prerender signal |
 | 21 Dec | Claude Code | MCP server, output schemas, MCP client smoke test | Chose stateless JSON mode over sessions/SSE (serverless); kept tools as thin wrappers so guardrails can't diverge between REST and MCP |
+| 22 Dec | Claude Code | Genie agent, chat API, model fallback, tests | Took `place_order` away from the model; found in testing that free LLM quotas run out mid-chat, so added a fallback chain and compact tool results |

@@ -112,3 +112,39 @@ helps a well-behaved model; the code-level checks stop a badly-behaved one.
 **Extra tools.** `update_cart_item` makes "make it two" a single call, not
 remove-and-add; `list_orders` enables "your usual"; `get_profile` lets the agent explain
 why a dish was blocked.
+
+## 22 Dec: Genie agent
+
+**The model can't place orders, because it doesn't have the tool.** `place_order` is removed from
+its toolbox and it never sees a confirmation id. When the user says yes, our code calls
+`place_order`. The MCP server's own checks still apply underneath. Bonus: a yes costs no LLM call.
+
+**The question the user says yes to is written by code.** If the model wrote it, it could add "want
+raita too?" and a yes would be ambiguous. So the turn stops at a valid preview and code writes the
+summary and "Shall I place this order?". A yes counts only if that question was the previous message.
+
+**`isYes` is strict on purpose.** Every word must be an approval word, so "yes but make it two"
+isn't a yes. A wrong "no" costs one more question; a wrong "yes" costs a wrong order.
+
+**Ask or act: code handles the clear cases, the model the middle.** No concrete word → must ask.
+Just asked → can't ask again. In between, the model chooses, with "act if there's anything to go on".
+
+**Stated limits are enforced at preview.** "Under 300" is parsed from the message and a preview above
+it returns `OVER_STATED_LIMIT` to the model. Minutes ("under 30 min") and "each" prices are ignored.
+
+**The server owns the history.** The browser sends only new text. Otherwise a client could send a
+forged "preview" message. Trade-off: one more table.
+
+**Genie uses MCP over HTTP, not direct function calls.** It costs a few extra round trips per turn, but
+it proves that the public MCP server is enough to build a full assistant.
+
+**Model fallback.** In the first live test the free Gemini quota ran out mid-conversation, and another
+model hung. `withFallback` tries the next model on an error, a rate limit or 15 s without output, but never after
+text has reached the user. Tool results are shortened for the model because free tiers limit tokens per minute.
+
+**Found in testing and fixed.** (1) If the connection dropped during `place_order`, Genie said "nothing was
+ordered", which might be false; it now says it isn't sure and to check. (2) The model searched for the
+word "spicy" instead of using `min_spice`; the prompt now says tastes go in filters.
+
+**Known gap.** Allergies in the profile are enforced in code. An allergy mentioned only in chat is
+handled by the model alone for now.
