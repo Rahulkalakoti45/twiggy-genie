@@ -82,11 +82,13 @@ export function ConnectDialog({ onClose }: { onClose: () => void }) {
   return (
     <Dialog title="Use your own AI" onClose={onClose}>
       <div className="space-y-4">
-        <p>Connect Cursor, or any other MCP client that can send an access token. It uses your account, so your diet and allergies apply there too.</p>
+        <p>Connect Claude, Cursor, or any other MCP client that can send an access token. It uses your account, so your diet and allergies apply there too.</p>
         {config ? (
           <>
+            <p className="text-sm"><strong>Claude:</strong> in Settings, Connectors, add a custom connector with the <code className="font-mono">url</code> below. Under Request headers, add <code className="font-mono">Authorization</code> with the value that starts with Bearer.</p>
+            <p className="text-sm"><strong>Cursor:</strong> paste all of this into <code className="font-mono">~/.cursor/mcp.json</code>.</p>
             <pre className="overflow-x-auto rounded-lg bg-ink p-4 font-mono text-xs leading-relaxed text-white">{config}</pre>
-            <p className="text-sm text-muted">Paste this into <code className="font-mono">~/.cursor/mcp.json</code>. The token acts as you for 30 days, so keep it private. You won&apos;t see it again.</p>
+            <p className="text-sm text-muted">The token acts as you for 30 days, so keep it private. You won&apos;t see it again.</p>
             <button onClick={copy} className="btn btn-main">Copy config</button>
           </>
         ) : <button onClick={create} className="btn btn-main">Create access token</button>}

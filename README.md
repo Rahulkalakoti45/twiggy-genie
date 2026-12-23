@@ -67,7 +67,10 @@ add header `Authorization: Bearer <token>`, Connect → Tools.
 { "mcpServers": { "twiggy": { "url": "https://twiggy-genie-umber.vercel.app/mcp", "headers": { "Authorization": "Bearer <token>" } } } }
 ```
 
-**Claude Desktop** (`claude_desktop_config.json`, via the `mcp-remote` bridge, which passes the header):
+**Claude (web or desktop):** Settings → Connectors → Add custom connector. URL `https://twiggy-genie-umber.vercel.app/mcp`;
+under *Request headers* add `Authorization` with the value `Bearer <token>`.
+
+**Claude Desktop, older versions** (`claude_desktop_config.json`, via the `mcp-remote` bridge, which passes the header):
 ```json
 { "mcpServers": { "twiggy": { "command": "npx", "args": ["-y", "mcp-remote", "https://twiggy-genie-umber.vercel.app/mcp", "--header", "Authorization:Bearer ${TWIGGY_TOKEN}"], "env": { "TWIGGY_TOKEN": "<token>" } } } }
 ```
