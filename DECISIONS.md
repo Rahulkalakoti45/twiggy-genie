@@ -189,3 +189,8 @@ stream closes after 50 s and the browser picks it up again.
 
 **Guests get a new account each.** One shared demo login would mean one shared cart, so two graders
 testing at once would break each other's orders.
+
+**Found by running the backup model alone.** On Groq, "something nice" always failed: code allowed only
+`ask_user`, but the prompt still said "search", and Groq rejects a call to a tool that isn't allowed.
+Gemini had hidden this. The prompt now describes only the tools the turn has, and if the model still fails
+when a question is required, code asks a standard one. Lesson: test the fallback on its own.

@@ -6,6 +6,7 @@ import { MockLanguageModelV4 } from "ai/test";
 import { decide, newlyStated, statedProfile, type ConfirmRequest, type GenieMessage } from "../src/lib/genie/gate";
 import { isBareReference, isVague, isYes, replyLanguage, statedAllergens, statedDiet, statedLimit, wantsCancel } from "../src/lib/genie/intent";
 import { configuredModels, rateLimitWait, withFallback } from "../src/lib/genie/models";
+import { buildPrompt } from "../src/lib/genie/prompt";
 import { enforceLimit, forModel, unsafeItems } from "../src/lib/genie/tools";
 
 const user = (text: string): GenieMessage => ({ id: "u", role: "user", parts: [{ type: "text", text }] });
@@ -147,7 +148,7 @@ test("when every model is rate-limited, wait as told and try once more", async (
   });
   assert.deepEqual(await firstText(withFallback([recovers, failsInStream])), ["stream-start", "text-start", "text-delta"]);
   assert.equal(calls, 2);
-  assert.equal(rateLimitWait(new Error("Quota exceeded. Please retry in 12.5s.")), 12_750);
+  assert.equal(rateLimitWait(new Error("Quota exceeded. Please retry in 12.5s.")), 13_500);
   assert.equal(rateLimitWait(new Error("bad request")), null);
 });
 
@@ -206,4 +207,15 @@ test("the reply language follows the user, not the food", () => {
   assert.equal(replyLanguage(["kuch accha khana hai", "10 paneer butter masala for the office"]), "English");
   assert.equal(replyLanguage(["कुछ तीखा चाहिए"]), "Hindi");
   assert.equal(replyLanguage(["ஏதாவது காரமாக"]), "the language the user writes in");
+});
+
+test("the prompt only mentions ask_user when the turn has it", () => {
+  const u = { diet: "veg", allergens: [], city: "Pune", default_budget: 500 } as unknown as Parameters<typeof buildPrompt>[0];
+  const cart = { empty: true } as Parameters<typeof buildPrompt>[1];
+  const rules = { limit: null, limitIsFirm: true, stated: { diet: "nonveg" as const, allergens: [] } };
+  const prompt = (mustAsk: boolean, mayAsk: boolean) => buildPrompt(u, cart, rules, "English", { mustAsk, mayAsk });
+  assert.match(prompt(true, true), /only tool is ask_user/);
+  assert.doesNotMatch(prompt(true, true), /ACT when/);
+  assert.match(prompt(false, true), /ASK with ask_user/);
+  assert.doesNotMatch(prompt(false, false), /ask_user/);
 });

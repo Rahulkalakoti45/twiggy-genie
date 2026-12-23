@@ -80,7 +80,7 @@ export function rateLimitWait(err: unknown): number | null {
   if (statusCode !== 429 && !/\b429\b|quota|rate limit/i.test(message)) return null;
   const said = message.match(/(?:retry|try again) in ([\d.]+)\s*(ms|s)/i);
   if (!said) return 8_000;
-  return Math.min(Math.ceil(Number(said[1]) * (said[2].toLowerCase() === "ms" ? 1 : 1000)) + 250, MAX_WAIT_MS);
+  return Math.min(Math.ceil(Number(said[1]) * (said[2].toLowerCase() === "ms" ? 1 : 1000)) + 1000, MAX_WAIT_MS);
 }
 
 type Stream = Awaited<ReturnType<LanguageModelV4["doStream"]>>["stream"];

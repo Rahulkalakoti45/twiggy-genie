@@ -22,6 +22,8 @@ const HISTORY_MESSAGES = 12;
 const UNSURE = "I lost the connection while placing that order, so I'm not sure it went through. Ask me \"where's my order?\" before trying again.";
 const BUSY = "Sorry, I'm having trouble thinking right now. Nothing was ordered. Please try again in a minute.";
 
+const STANDARD_QUESTION = { question: "What are you in the mood for?", options: ["Something spicy", "Something light", "Biryani", "Desserts"] };
+
 type Writer = UIMessageStreamWriter<GenieMessage>;
 
 export type TurnInput = {
@@ -77,7 +79,13 @@ export function runTurn(input: TurnInput) {
           } else {
             const noted = newlyStated(input.user, input.history, input.text);
             if (noted) writer.write({ type: "data-noted", data: noted });
-            await think(writer, twiggy, input, messages, decision, rules, buildPrompt(input.user, cart, rules, replyLanguage(messages.filter((m) => m.role === "user").map(textOf))), stats);
+            const turn = think(writer, twiggy, input, messages, decision, rules, buildPrompt(input.user, cart, rules, replyLanguage(messages.filter((m) => m.role === "user").map(textOf)), decision), stats);
+            // We already know a question is needed, so a failing model doesn't have to stop us.
+            await (decision.mustAsk ? turn.catch((err) => {
+              console.warn("Genie: the model couldn't ask, using the standard question", err);
+              say(writer, STANDARD_QUESTION.question);
+              writer.write({ type: "data-asked", data: STANDARD_QUESTION });
+            }) : turn);
           }
         }
       } catch (err) {
@@ -111,6 +119,7 @@ async function think(
     toolCalls: "before-last-3-messages", // the prompt carries the live cart, so old results are dead weight
   });
 
+  let failure: unknown;
   const result = streamText({
     model: input.model(),
     instructions,
@@ -122,14 +131,14 @@ async function think(
     stopWhen: [isStepCount(MAX_STEPS), hasToolCall("ask_user"), previewReady],
     maxRetries: 0, // the fallback chain is our retry
     temperature: 0.3,
-    onError: () => {}, // reported once, below
+    onError: ({ error }) => { failure = error; }, // reported once, below
   });
 
   const chunks = toUIMessageStream({ stream: result.stream, sendStart: false, sendFinish: false, sendReasoning: false }).getReader();
   for (;;) {
     const { done, value: chunk } = await chunks.read();
     if (done) break;
-    if (chunk.type === "error") throw new Error("The model stream failed");
+    if (chunk.type === "error") throw new Error("The model stream failed", { cause: failure });
     writer.write(chunk as Parameters<Writer["write"]>[0]);
   }
 
