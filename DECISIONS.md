@@ -146,5 +146,44 @@ text has reached the user. Tool results are shortened for the model because free
 ordered", which might be false; it now says it isn't sure and to check. (2) The model searched for the
 word "spicy" instead of using `min_spice`; the prompt now says tastes go in filters.
 
-**Known gap.** Allergies in the profile are enforced in code. An allergy mentioned only in chat is
-handled by the model alone for now.
+## 23 Dec: web app and what testing taught us
+
+**Allergies said in chat are enforced in code.** `statedProfile` reads every user message in the chat and
+`callWithRules` applies the result to search, menus, add-to-cart and preview, using the same `checkDish`
+as the server. It can only make rules stricter: "I'm not allergic to peanuts" never removes a saved
+allergy. It isn't saved to the profile automatically, because "one guest is allergic to soy" isn't about
+the user; the UI offers "Always do this" instead.
+
+**"Spicy" is handled by the server, not the prompt.** No dish has "spicy" in its name, so a search for
+"spicy biryani" found nothing. Telling our model helped only sometimes, and it can't help other
+people's assistants. Now `tasteToFilters` turns the word into `min_spice: 3` for every client.
+
+**Found in testing: Genie was silently wrong twice.** (1) "Under 300", then "make it two": the preview was
+blocked, so the model quietly went back to one. The newer request now wins and the bill points out the
+total. (2) Soy-free Chinese doesn't exist in Bengaluru, and it swapped in a South Indian dish without
+saying so. The preview ends the turn, so the model had no chance to explain. `preview_order` now makes the
+model write a `note` for the user. Our MCP server never sees that field.
+
+**Found in testing: a restaurant that doesn't exist.** One of the graders' intents asks for "Spice House 7",
+which isn't in the dataset. Genie widened the search and picked Spice Kitchen 79 instead. An empty search
+now returns a `hint` that says the name wasn't found and lists similar names, so every MCP client is told.
+
+**Code picks the reply language.** Even when told to match the user, the small model answered English
+messages in Hinglish. `replyLanguage` decides from the user's own words and the prompt names it.
+
+**Found in testing: free LLM limits are per minute.** A few quick messages used up Gemini, the backup
+hung, and the user got an apology. If every model fails and one was only rate-limited, `withFallback`
+now waits as long as the error says (at most 20 s) and tries once more.
+
+**The page is filled on the server.** `page.tsx` reads the session cookie and loads the cart, last order
+and last chat, so a reload shows everything at once with no loading states.
+
+**The chat stream also updates the cart panel.** Tool results that contain a cart or an order are sent as
+transient `data-cart` / `data-order` parts. No polling, and they aren't saved with the chat.
+
+**Tracking uses Server-Sent Events, not WebSockets.** Updates go one way, SSE is plain HTTP, and
+browsers reconnect by themselves. That matters because serverless functions can't stay open: the
+stream closes after 50 s and the browser picks it up again.
+
+**Guests get a new account each.** One shared demo login would mean one shared cart, so two graders
+testing at once would break each other's orders.

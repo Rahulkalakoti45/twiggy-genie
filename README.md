@@ -8,6 +8,20 @@ Order food from any AI assistant over MCP. Three pieces:
 
 > Live link: **https://twiggy-genie-umber.vercel.app** · Architecture: see `ARCHITECTURE.md` (in progress)
 
+## Try it
+
+Open the live link and pick a guest profile (no account needed), or log in with a test account.
+All three use the password `twiggy-demo-2026`:
+
+| Email | Diet | Allergies | City |
+|---|---|---|---|
+| `veg@twiggy.example` | veg | peanut | Bengaluru |
+| `jain@twiggy.example` | jain | none | Mumbai |
+| `nonveg@twiggy.example` | nonveg | shellfish | Chennai |
+
+The chat streams, shows every tool call (click one for its raw input and output), and keeps the cart and
+the order tracker live beside it. "Use your own AI" creates a token and config for Cursor or Claude Desktop.
+
 ## Get a test token (for graders)
 
 ```bash
@@ -72,9 +86,12 @@ Code, not the model, makes these decisions (`src/lib/genie/gate.ts`):
 - **Ask or act.** Nothing concrete to go on ("something nice", or "make it two" with an empty cart) → it
   must ask. Anything concrete → the model acts, and it can't ask two questions in a row.
 - **"Under 300".** A preview above the total the user stated is sent back to the model to fix.
+  Asking for more later ("make it two") is allowed, but the bill points out that it's above that total.
+- **Allergies and diet said in chat.** "I'm allergic to soy" applies to every search, menu, cart and preview for
+  the rest of the chat, even if it isn't in the profile. It can only make the rules stricter.
 - **Cancelling.** `cancel_order` is only available when the user's message is about cancelling.
 
-LLMs are tried in order (`GENIE_MODELS`), moving on after an error, a rate limit or 15 s of silence.
+LLMs are tried in order (`GENIE_MODELS`), moving on after an error, a rate limit or 10 s of silence. If all are rate-limited, Genie waits and tries once more.
 
 ```bash
 npm run chat -- '{"diet":"veg","allergens":[],"city":"Pune","budget":400}' "order 10 paneer butter masala" "yes" "yes"
@@ -102,8 +119,10 @@ All routes except `/api/eval/token`, `/api/auth/*` and `/api/health` need `Autho
 |---|---|---|
 | POST | `/api/eval/token` | Create a test user from a profile, return a token |
 | POST | `/api/auth/signup` · `/api/auth/login` · `/api/auth/logout` | Accounts |
+| POST | `/api/auth/demo` | Log the browser in as a fresh guest |
+| POST | `/api/auth/token` | New bearer token for the logged-in user (for MCP clients) |
 | GET / PATCH | `/api/me` | Read / update profile (diet, allergens, city, address, default budget) |
-| GET | `/api/restaurants` | Search: `query, cuisine, veg_only, max_price, min_rating, max_eta_minutes, min_spice, max_spice, include_closed, sort=rating\|eta\|price, limit` |
+| GET | `/api/restaurants` | Search: `query, cuisine, veg_only, max_price, min_rating, max_eta_minutes, min_spice, max_spice, diet, exclude_allergens=soy,egg, include_closed, sort=rating\|eta\|price, limit` |
 | GET | `/api/restaurants/:id/menu` | Full menu; each dish marked `allowed_for_you` with `blocked_reasons` |
 | GET / DELETE | `/api/cart` | View / empty cart |
 | POST | `/api/cart/items` | `{dish_id, quantity, replace_cart}` |
@@ -111,6 +130,7 @@ All routes except `/api/eval/token`, `/api/auth/*` and `/api/health` need `Autho
 | POST | `/api/orders/preview` | Final cart + total + ETA + `confirmation_id` (valid 10 min) |
 | POST | `/api/orders` | `{confirmation_id, high_value_ack}` → place order |
 | GET | `/api/orders` · `/api/orders/:id` | List / track (status, timeline, next status and when) |
+| GET | `/api/orders/:id/events` | Live status as Server-Sent Events |
 | POST | `/api/orders/:id/cancel` | Cancel while `PLACED` or `ACCEPTED` |
 | POST / GET | `/api/chat` | Talk to Genie (streamed) / reload a conversation with `?id=` |
 | GET | `/api/health` | App + database check |
@@ -145,9 +165,12 @@ BASE_URL=http://localhost:3000 npm run smoke:mcp  # 24 checks through a real MCP
 | Feature | Status |
 |---|---|
 | M1 auth + profile · M2 commerce API · M3 MCP server | ✅ |
-| M4 Genie agent | 🟡 chat API done; web UI (chat, cart panel) next |
-| M5 guardrails in code | 🟡 enforced for the saved profile; allergies mentioned only in chat are not yet enforced in code |
+| M4 Genie agent: web chat, tool calls, live cart, preview and yes | ✅ |
+| M5 guardrails in code, for the saved profile and for allergies said in chat | ✅ |
 | M6 evals | ⏳ |
+| G1 streaming + visible tool trace · G3 live order tracking (SSE) | ✅ |
+| G2 preference memory | 🟡 an allergy said in chat can be saved to the profile in one click |
+| Hinglish (bonus) | ✅ |
 
 ## Dataset notes
 
@@ -164,3 +187,4 @@ BASE_URL=http://localhost:3000 npm run smoke:mcp  # 24 checks through a real MCP
 | 21 Dec | Claude Code | Commerce service layer, REST routes, unit + smoke tests | Chose time-derived simulator over timers (serverless); made delivery free so budgets mean the total; fixed route wrapper swallowing Next.js prerender signal |
 | 21 Dec | Claude Code | MCP server, output schemas, MCP client smoke test | Chose stateless JSON mode over sessions/SSE (serverless); kept tools as thin wrappers so guardrails can't diverge between REST and MCP |
 | 22 Dec | Claude Code | Genie agent, chat API, model fallback, tests | Took `place_order` away from the model; found in testing that free LLM quotas run out mid-chat, so added a fallback chain and compact tool results |
+| 23 Dec | Claude Code | Web app, chat-only allergy rules, live tracking, retry when rate-limited | Made the stated limit a warning when the user later asks for more; moved "spicy" handling from the prompt to the server so every MCP client benefits |
