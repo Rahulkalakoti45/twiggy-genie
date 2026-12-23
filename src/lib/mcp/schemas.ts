@@ -45,6 +45,7 @@ export const searchOut = z.object({
       top_dishes: z.array(dishOut).describe("Best-rated matching dishes, already safe for the user's diet and allergens"),
     }),
   ),
+  hint: z.string().optional().describe("Only when nothing matched: what to do next"),
   excluded_dishes_for_your_profile: z.number().describe("dishes hidden because they break the user's diet or allergens"),
 });
 
@@ -70,6 +71,7 @@ export const cartOut = z.object({
       quantity: z.number(),
       line_total: z.number(),
       veg_type: vegType,
+      jain_friendly: z.boolean(),
       spice_level: z.number(),
       allergens: z.array(z.string()),
     }),

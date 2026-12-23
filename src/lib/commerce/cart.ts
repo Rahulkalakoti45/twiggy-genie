@@ -58,6 +58,7 @@ export async function viewCart(user: User, db: Queryable = pool()) {
       quantity: i.quantity,
       line_total: i.price * i.quantity,
       veg_type: i.veg_type,
+      jain_friendly: i.jain_friendly,
       spice_level: i.spice_level,
       allergens: i.allergens,
     })),

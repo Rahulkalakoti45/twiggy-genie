@@ -6,7 +6,7 @@ export const ALLERGENS = ["dairy", "gluten", "soy", "peanut", "tree_nut", "egg",
 export const DIETS = ["veg", "jain", "eggetarian", "nonveg"] as const;
 export type Diet = (typeof DIETS)[number];
 
-const ALLERGEN_ALIASES: Record<string, (typeof ALLERGENS)[number]> = {
+export const ALLERGEN_ALIASES: Record<string, (typeof ALLERGENS)[number]> = {
   peanuts: "peanut",
   groundnut: "peanut",
   nuts: "tree_nut",

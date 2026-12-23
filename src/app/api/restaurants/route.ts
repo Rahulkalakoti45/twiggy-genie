@@ -13,6 +13,7 @@ function fromQueryString(params: URLSearchParams) {
   for (const [key, value] of params) {
     if (NUMBER_PARAMS.includes(key)) out[key] = Number(value);
     else if (BOOLEAN_PARAMS.includes(key)) out[key] = value === "true" || value === "1";
+    else if (key === "exclude_allergens") out[key] = value.split(",").map((s) => s.trim()).filter(Boolean);
     else out[key] = value;
   }
   return out;

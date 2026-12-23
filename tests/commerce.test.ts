@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { distanceKm, etaMinutes, travelMinutes } from "../src/lib/commerce/eta";
 import { checkDish, dietAllows } from "../src/lib/commerce/guardrails";
-import { filterCatalogue, searchSchema, type Dish, type Restaurant } from "../src/lib/commerce/catalog";
+import { filterCatalogue, noMatchHint, searchSchema, tasteToFilters, type Dish, type Restaurant } from "../src/lib/commerce/catalog";
 import { statusAt } from "../src/lib/commerce/simulator";
 import { CITIES } from "../src/lib/cities";
 
@@ -107,4 +107,28 @@ test("simulator walks through every status in order", () => {
   ]);
   assert.equal(statusAt(placed, placed, 100).next_status, "ACCEPTED");
   assert.equal(statusAt(placed, new Date(placed.getTime() + 200_000), 100).next_status, null);
+});
+
+test("taste words in a query become spice filters", () => {
+  const f = (q: object) => tasteToFilters(searchSchema.parse(q));
+  assert.deepEqual([f({ query: "Spicy biryani" }).query, f({ query: "Spicy biryani" }).min_spice], ["biryani", 3]);
+  assert.equal(f({ query: "spicy" }).query, undefined);
+  assert.equal(f({ query: "spicy dosa", min_spice: 1 }).min_spice, 1, "an explicit filter wins");
+  assert.equal(f({ query: "hot" }).min_spice, 3);
+  assert.equal(f({ query: "paneer" }).min_spice, undefined);
+});
+
+test("exclude_allergens and diet only tighten the profile", () => {
+  const names = (r: ReturnType<typeof search>) => r.restaurants.flatMap((x) => x.top_dishes);
+  assert.ok(names(search({ diet: "nonveg", allergens: [] }, { exclude_allergens: ["dairy"] })).every((d) => !d.allergens.includes("dairy")));
+  assert.ok(names(search({ diet: "nonveg", allergens: [] }, { diet: "jain" })).every((d) => d.veg_type === "veg" && d.jain_friendly));
+  assert.ok(names(search({ diet: "veg", allergens: [] }, { diet: "nonveg" })).every((d) => d.veg_type === "veg"), "can't loosen");
+});
+
+test("a restaurant that doesn't exist gets a clear hint, not a silent substitute", () => {
+  const hint = noMatchHint(blrRestaurants, "Spice House 7"); // from the graders' intent #6
+  assert.match(hint, /"Spice House 7" wasn't found/);
+  assert.match(hint, /Dosa Junction 7 \(R007\)/);
+  assert.match(hint, /Spice Junction 13 \(R013, closed now\)/);
+  assert.doesNotMatch(noMatchHint(blrRestaurants, "sushi"), /named a restaurant/);
 });

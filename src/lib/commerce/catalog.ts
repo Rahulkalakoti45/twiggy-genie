@@ -5,6 +5,7 @@
 import { z } from "zod";
 import type { User } from "../auth";
 import { normalizeCity } from "../cities";
+import { ALLERGENS, DIETS } from "../validation";
 import { pool, type Queryable } from "../db";
 import { CommerceError } from "./errors";
 import { distanceKm, etaMinutes, round1 } from "./eta";
@@ -112,11 +113,32 @@ export const searchSchema = z.object({
   max_eta_minutes: z.number().int().positive().optional().describe("Max delivery time: prep + travel"),
   min_spice: z.number().int().min(0).max(5).optional().describe("0 = not spicy … 5 = very spicy"),
   max_spice: z.number().int().min(0).max(5).optional(),
+  exclude_allergens: z.array(z.enum(ALLERGENS)).optional()
+    .describe("Extra allergens to avoid for this search. The user's saved allergens are always excluded anyway"),
+  diet: z.enum(DIETS).optional().describe("A stricter diet for this search, e.g. for a guest. It can't loosen the user's own diet"),
   include_closed: z.boolean().default(false).describe("Also list restaurants not accepting orders"),
   sort: z.enum(["rating", "eta", "price"]).default("rating"),
   limit: z.number().int().min(1).max(20).default(8),
 });
 export type SearchInput = z.infer<typeof searchSchema>;
+
+const TASTE_WORDS: Record<string, Partial<SearchInput>> = {
+  spicy: { min_spice: 3 }, hot: { min_spice: 3 }, teekha: { min_spice: 3 },
+  mild: { max_spice: 2 }, light: { max_spice: 2 },
+};
+
+/**
+ * No dish is called "spicy", so an assistant that searches for "spicy biryani" would find
+ * nothing. Taste words in the query become spice filters, unless the caller set one.
+ */
+export function tasteToFilters(f: SearchInput): SearchInput {
+  const words = (f.query ?? "").split(/\s+/).filter(Boolean);
+  const isTaste = (w: string) => Object.hasOwn(TASTE_WORDS, w.toLowerCase());
+  if (!words.some(isTaste)) return f;
+  const implied = Object.assign({}, ...words.filter(isTaste).map((w) => TASTE_WORDS[w.toLowerCase()]));
+  const callerSet = f.min_spice !== undefined || f.max_spice !== undefined;
+  return { ...f, ...(callerSet ? {} : implied), query: words.filter((w) => !isTaste(w)).join(" ") || undefined };
+}
 
 type Located = { lat: number; lng: number };
 
@@ -130,6 +152,7 @@ export function filterCatalogue(
 ) {
   const tokens = (f.query ?? "").toLowerCase().split(/\s+/).filter(Boolean);
   const cuisine = f.cuisine?.toLowerCase();
+  const extra: Profile = { diet: f.diet ?? "nonveg", allergens: f.exclude_allergens ?? [] };
   let excludedForProfile = 0;
 
   const results = restaurants.flatMap((r) => {
@@ -148,7 +171,7 @@ export function filterCatalogue(
       if (f.max_spice !== undefined && d.spice_level > f.max_spice) return false;
       if (f.max_eta_minutes !== undefined && etaMinutes(d.prep_minutes, km) > f.max_eta_minutes) return false;
       // Guardrail: never even suggest a dish that breaks the user's diet or allergens.
-      if (!isSafe(profile, d)) {
+      if (!isSafe(profile, d) || !isSafe(extra, d)) {
         excludedForProfile++;
         return false;
       }
@@ -180,17 +203,31 @@ export function filterCatalogue(
   };
 }
 
-export async function searchRestaurants(user: User, input: SearchInput) {
+/** For a search that found nothing: say so clearly, and name similar restaurants, open or closed. */
+export function noMatchHint(restaurants: Pick<Restaurant, "id" | "name" | "is_open">[], query?: string): string {
+  const words = (query ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+  const similar = restaurants
+    .filter((r) => r.name.toLowerCase().split(/\s+/).some((w) => words.includes(w)))
+    .slice(0, 5)
+    .map((r) => `${r.name} (${r.id}${r.is_open ? "" : ", closed now"})`);
+  if (!similar.length) return "Nothing matches all these filters. Try fewer words or looser filters.";
+  return `Nothing matches. If the user named a restaurant, tell them "${query}" wasn't found and ask before ordering from another one. Similar names: ${similar.join(", ")}.`;
+}
+
+export async function searchRestaurants(user: User, raw: SearchInput) {
+  const input = tasteToFilters(raw);
   const city = input.city ? normalizeCity(input.city) : user.city;
   if (!city) throw new CommerceError("UNKNOWN_CITY", `We don't deliver in ${input.city}`, 400);
   if (city !== user.city) {
     throw new CommerceError("OUT_OF_DELIVERY_AREA", `Your delivery address is in ${user.city}; we can only deliver from restaurants there`, 400);
   }
   const { restaurants, dishes } = await loadCity(city);
+  const found = filterCatalogue(restaurants, dishes, user, user, input);
   return {
     city,
-    filters_applied: { ...input, diet: user.diet, allergens: user.allergens },
-    ...filterCatalogue(restaurants, dishes, user, user, input),
+    filters_applied: { ...input, diet: input.diet ?? user.diet, allergens: [...new Set([...user.allergens, ...(input.exclude_allergens ?? [])])] },
+    ...found,
+    ...(found.count === 0 && { hint: noMatchHint(restaurants, input.query) }),
   };
 }
 
