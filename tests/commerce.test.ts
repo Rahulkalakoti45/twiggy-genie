@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { distanceKm, etaMinutes, travelMinutes } from "../src/lib/commerce/eta";
 import { checkDish, dietAllows } from "../src/lib/commerce/guardrails";
-import { filterCatalogue, noMatchHint, searchSchema, tasteToFilters, type Dish, type Restaurant } from "../src/lib/commerce/catalog";
+import { availableCuisines, filterCatalogue, noMatchHint, searchSchema, tasteToFilters, type Dish, type Restaurant } from "../src/lib/commerce/catalog";
 import { statusAt } from "../src/lib/commerce/simulator";
 import { CITIES } from "../src/lib/cities";
 
@@ -126,9 +126,18 @@ test("exclude_allergens and diet only tighten the profile", () => {
 });
 
 test("a restaurant that doesn't exist gets a clear hint, not a silent substitute", () => {
-  const hint = noMatchHint(blrRestaurants, "Spice House 7"); // from the graders' intent #6
+  const hint = noMatchHint(blrRestaurants, "Spice House 7", ""); // from the graders' intent #6
   assert.match(hint, /"Spice House 7" wasn't found/);
   assert.match(hint, /Dosa Junction 7 \(R007\)/);
   assert.match(hint, /Spice Junction 13 \(R013, closed now\)/);
-  assert.doesNotMatch(noMatchHint(blrRestaurants, "sushi"), /named a restaurant/);
+  assert.doesNotMatch(noMatchHint(blrRestaurants, "sushi", ""), /named a restaurant/);
+});
+
+test("an empty search says what this user can order instead", () => {
+  const mumbai = allRestaurants.filter((r) => r.city === "Mumbai");
+  const jain = filterCatalogue(mumbai, allDishes, { diet: "jain", allergens: [] }, CITIES.Mumbai, searchSchema.parse({ limit: 20 }));
+  const list = availableCuisines(jain.restaurants);
+  assert.match(list, /South Indian from ₹184/);
+  assert.doesNotMatch(list, /Desserts/);
+  assert.match(noMatchHint(mumbai, "dessert", list), /South Indian from ₹184/);
 });

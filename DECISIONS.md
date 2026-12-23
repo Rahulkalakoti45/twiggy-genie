@@ -167,6 +167,8 @@ model write a `note` for the user. Our MCP server never sees that field.
 **Found in testing: a restaurant that doesn't exist.** One of the graders' intents asks for "Spice House 7",
 which isn't in the dataset. Genie widened the search and picked Spice Kitchen 79 instead. An empty search
 now returns a `hint` that says the name wasn't found and lists similar names, so every MCP client is told.
+The first live test found the same gap for filters: a Jain guest in Mumbai asked for a dessert, there are none,
+and Genie searched ten times. The hint now also lists the cuisines and lowest prices that are safe for the user.
 
 **Code picks the reply language.** Even when told to match the user, the small model answered English
 messages in Hinglish. `replyLanguage` decides from the user's own words and the prompt names it.

@@ -203,14 +203,23 @@ export function filterCatalogue(
   };
 }
 
+/** "South Indian from ₹184, Healthy from ₹190": what this user can order here at all. */
+export function availableCuisines(results: { cuisine: string; cheapest_price: number }[]): string {
+  const cheapest = new Map<string, number>();
+  for (const r of results) cheapest.set(r.cuisine, Math.min(r.cheapest_price, cheapest.get(r.cuisine) ?? Infinity));
+  return [...cheapest].sort((a, b) => a[1] - b[1]).map(([cuisine, price]) => `${cuisine} from ₹${price}`).join(", ");
+}
+
 /** For a search that found nothing: say so clearly, and name similar restaurants, open or closed. */
-export function noMatchHint(restaurants: Pick<Restaurant, "id" | "name" | "is_open">[], query?: string): string {
+export function noMatchHint(restaurants: Pick<Restaurant, "id" | "name" | "is_open">[], query: string | undefined, available: string): string {
   const words = (query ?? "").toLowerCase().split(/\s+/).filter(Boolean);
   const similar = restaurants
     .filter((r) => r.name.toLowerCase().split(/\s+/).some((w) => words.includes(w)))
     .slice(0, 5)
     .map((r) => `${r.name} (${r.id}${r.is_open ? "" : ", closed now"})`);
-  if (!similar.length) return "Nothing matches all these filters. Try fewer words or looser filters.";
+  if (!similar.length) {
+    return `Nothing matches all these filters. Safe for this user in this city, before other filters: ${available || "nothing"}. Loosen the search at most once; if what they want isn't in that list, say so and offer something that is.`;
+  }
   return `Nothing matches. If the user named a restaurant, tell them "${query}" wasn't found and ask before ordering from another one. Similar names: ${similar.join(", ")}.`;
 }
 
@@ -223,11 +232,13 @@ export async function searchRestaurants(user: User, raw: SearchInput) {
   }
   const { restaurants, dishes } = await loadCity(city);
   const found = filterCatalogue(restaurants, dishes, user, user, input);
+  // Only the safety rules, no other filters: what could we offer instead?
+  const everything = () => filterCatalogue(restaurants, dishes, user, user, searchSchema.parse({ diet: input.diet, exclude_allergens: input.exclude_allergens, limit: 20 }));
   return {
     city,
     filters_applied: { ...input, diet: input.diet ?? user.diet, allergens: [...new Set([...user.allergens, ...(input.exclude_allergens ?? [])])] },
     ...found,
-    ...(found.count === 0 && { hint: noMatchHint(restaurants, input.query) }),
+    ...(found.count === 0 && { hint: noMatchHint(restaurants, input.query, availableCuisines(everything().restaurants)) }),
   };
 }
 
