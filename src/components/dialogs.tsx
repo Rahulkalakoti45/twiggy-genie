@@ -85,7 +85,7 @@ export function ConnectDialog({ onClose }: { onClose: () => void }) {
         <p>Connect Claude, Cursor, or any other MCP client that can send an access token. It uses your account, so your diet and allergies apply there too.</p>
         {config ? (
           <>
-            <p className="text-sm"><strong>Claude:</strong> in Settings, Connectors, add a custom connector with the <code className="font-mono">url</code> below. Under Request headers, add <code className="font-mono">Authorization</code> with the value that starts with Bearer.</p>
+            <p className="text-sm"><strong>Claude:</strong> open Plugins, click Add, then Add custom connector. Paste the <code className="font-mono">url</code> below. For the API key, paste only the part that starts with <code className="font-mono">tg_</code>.</p>
             <p className="text-sm"><strong>Cursor:</strong> paste all of this into <code className="font-mono">~/.cursor/mcp.json</code>.</p>
             <pre className="overflow-x-auto rounded-lg bg-ink p-4 font-mono text-xs leading-relaxed text-white">{config}</pre>
             <p className="text-sm text-muted">The token acts as you for 30 days, so keep it private. You won&apos;t see it again.</p>

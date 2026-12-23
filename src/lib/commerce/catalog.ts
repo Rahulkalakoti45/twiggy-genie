@@ -155,13 +155,23 @@ export function wordsToFilters(f: SearchInput): SearchInput {
 
 type Located = { lat: number; lng: number };
 
-/** Pure function: apply every filter. Exported for unit tests. */
-export function filterCatalogue(
+/**
+ * Pure function: apply every filter. Exported for unit tests.
+ * Food first: "dosa" returns dosas, not the parathas of "Dosa Junction 97". Restaurant names
+ * count only when no food matches, so "Dosa Junction 97" itself can still be found.
+ */
+export function filterCatalogue(restaurants: Restaurant[], dishes: Dish[], profile: Profile, at: Located, f: SearchInput) {
+  const byFood = matchCatalogue(restaurants, dishes, profile, at, f, false);
+  return byFood.count || !f.query ? byFood : matchCatalogue(restaurants, dishes, profile, at, f, true);
+}
+
+function matchCatalogue(
   restaurants: Restaurant[],
   dishes: Dish[],
   profile: Profile,
   at: Located,
   f: SearchInput,
+  matchNames: boolean,
 ) {
   const tokens = (f.query ?? "").toLowerCase().split(/\s+/).filter(Boolean);
   const cuisine = f.cuisine?.toLowerCase();
@@ -176,7 +186,7 @@ export function filterCatalogue(
     const km = distanceKm(r, at);
     const matching = dishes.filter((d) => {
       if (d.restaurant_id !== r.id) return false;
-      const haystack = `${d.name} ${r.name} ${r.cuisine}`.toLowerCase();
+      const haystack = `${d.name} ${r.cuisine} ${matchNames ? r.name : ""}`.toLowerCase();
       if (!tokens.every((t) => haystack.includes(t))) return false;
       if (f.veg_only && d.veg_type !== "veg") return false;
       if (f.max_price !== undefined && d.price > f.max_price) return false;

@@ -118,6 +118,14 @@ test("taste words in a query become spice filters", () => {
   assert.equal(f({ query: "paneer" }).min_spice, undefined);
 });
 
+test("a food word finds that food, and a restaurant's full name still finds the restaurant", () => {
+  const veg = { diet: "veg" as const, allergens: ["peanut"] };
+  const dosa = search(veg, { query: "dosa", limit: 20 });
+  assert.ok(dosa.count > 0);
+  for (const r of dosa.restaurants) for (const d of r.top_dishes) assert.match(d.name, /dosa/i, r.name);
+  assert.deepEqual(search(veg, { query: "Dosa Junction 97" }).restaurants.map((r) => r.id), ["R097"]);
+});
+
 test("everyday words in a query find what the person means", () => {
   const f = (query: string) => wordsToFilters(searchSchema.parse({ query }));
   assert.equal(f("dosas").query, "dosa");

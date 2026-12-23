@@ -14,7 +14,7 @@ import { loadCart } from "./cart";
 import { CommerceError } from "./errors";
 import { distanceKm, etaMinutes } from "./eta";
 import { checkDish, HIGH_VALUE_THRESHOLD } from "./guardrails";
-import { catchUp, statusAt, type OrderStatus } from "./simulator";
+import { catchUp, simulationNote, statusAt, type OrderStatus } from "./simulator";
 
 export const DELIVERY_FEE = 0; // free delivery keeps "under ₹300" meaning the total the user pays
 const CANCELLABLE: OrderStatus[] = ["PLACED", "ACCEPTED"]; // once the kitchen starts, no cancelling
@@ -195,6 +195,7 @@ async function orderView(db: Queryable, o: OrderRow) {
     next_status: sim?.next_status ?? null,
     next_status_at: sim?.next_status_at?.toISOString() ?? null,
     can_cancel: CANCELLABLE.includes(o.status),
+    simulation_note: simulationNote(),
   };
 }
 

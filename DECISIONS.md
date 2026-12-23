@@ -227,3 +227,9 @@ got through; in chat the same word already meant both. There is now one list for
 200 with an empty stream, which makes clients reconnect in a loop; it is now 405, as the MCP spec says for servers
 without one. (3) Searches for "dosas" or "veg food" found nothing, because search looks for the exact words.
 Four `place_order` calls at the same moment with one confirmation id still made exactly one order: the row is locked.
+
+**Found by ordering from the real Claude app.** It worked: search, bill, yes, one order for ₹272. But when asked "where is
+my order?", Claude said a 20-minute order delivered in 4 minutes "may have been marked delivered too early" and suggested
+a refund. It was right to be suspicious: only our own docs said that delivery is simulated. Every order now carries a
+`simulation_note`. The same session showed that "dosa" also returned the parathas of "Dosa Junction 97", so search now
+matches food first and uses restaurant names only when no food matches. Lesson: test with a client you didn't write.

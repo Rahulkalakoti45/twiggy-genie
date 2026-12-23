@@ -20,7 +20,7 @@ All three use the password `twiggy-demo-2026`:
 | `nonveg@twiggy.example` | nonveg | shellfish | Chennai |
 
 The chat streams, shows every tool call (click one for its raw input and output), and keeps the cart and
-the order tracker live beside it. "Use your own AI" creates a token and config for Cursor or Claude Desktop.
+the order tracker live beside it. "Use your own AI" creates a token and shows how to connect Claude or Cursor.
 
 ## Get a test token (for graders)
 
@@ -67,8 +67,9 @@ add header `Authorization: Bearer <token>`, Connect → Tools.
 { "mcpServers": { "twiggy": { "url": "https://twiggy-genie-umber.vercel.app/mcp", "headers": { "Authorization": "Bearer <token>" } } } }
 ```
 
-**Claude (web or desktop):** Settings → Connectors → Add custom connector. URL `https://twiggy-genie-umber.vercel.app/mcp`;
-under *Request headers* add `Authorization` with the value `Bearer <token>`.
+**Claude (web or desktop):** Plugins → Add → Add custom connector. URL `https://twiggy-genie-umber.vercel.app/mcp`,
+sign-in method *API key*, and paste the token (`tg_…`, without the word Bearer). If there is no *API key* choice, pick
+*No sign-in* and add the request header `Authorization: Bearer <token>`. Tested on 23 Dec with the Claude desktop app: search, bill, yes, order, tracking.
 
 **Claude Desktop, older versions** (`claude_desktop_config.json`, via the `mcp-remote` bridge, which passes the header):
 ```json
@@ -160,7 +161,7 @@ All routes except `/api/eval/token`, `/api/auth/*` and `/api/health` need `Autho
 ```bash
 npm test                                   # unit tests (guardrails, ETA, search, simulator, sanitizer, Genie's rules, model fallback)
 BASE_URL=http://localhost:3000 npm run smoke   # 29 end-to-end API checks (works against the live URL too)
-BASE_URL=http://localhost:3000 npm run smoke:mcp  # 30 checks through a real MCP client
+BASE_URL=http://localhost:3000 npm run smoke:mcp  # 31 checks through a real MCP client
 ```
 
 ## Feature status

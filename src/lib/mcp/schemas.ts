@@ -124,6 +124,7 @@ export const orderOut = z.object({
   next_status: z.string().nullable(),
   next_status_at: z.string().nullable(),
   can_cancel: z.boolean(),
+  simulation_note: z.string(),
 });
 
 export const orderListOut = z.object({ orders: z.array(orderOut) });

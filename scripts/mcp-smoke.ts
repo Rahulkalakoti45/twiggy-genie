@@ -103,6 +103,7 @@ async function main() {
   check("track_order without id → latest order", t.ok && t.data.order_id === order.data.order_id, t.data);
   const tb = await call(B, "track_order", { order_id: order.data.order_id });
   check("other user can't track it", !tb.ok && tb.data.code === "ORDER_NOT_FOUND", tb.data);
+  check("order says that delivery is simulated", /simulator/.test(t.data.simulation_note), t.data);
   const c = await call(A, "cancel_order", { order_id: order.data.order_id });
   check("cancel_order → CANCELLED", c.ok && c.data.status === "CANCELLED", c.data);
 

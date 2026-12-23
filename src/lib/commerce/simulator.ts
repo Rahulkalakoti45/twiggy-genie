@@ -26,6 +26,10 @@ export function simulatedSeconds(): number {
   return Number.isFinite(s) && s > 0 ? s : 240;
 }
 
+/** Sent with every order. Without it, an assistant sees "20 min" delivered in 4 and suspects a lost parcel. */
+export const simulationNote = () =>
+  `Demo order: no real food or money. A simulator speeds up the journey, so it reaches DELIVERED about ${Math.max(1, Math.round(simulatedSeconds() / 60))} min after ordering, whatever eta_minutes says. That is normal, not an error.`;
+
 export const stageTime = (placedAt: Date, status: (typeof STATUSES)[number], total = simulatedSeconds()) =>
   new Date(placedAt.getTime() + STAGE_AT[status] * total * 1000);
 
