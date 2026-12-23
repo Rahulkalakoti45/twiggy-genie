@@ -82,9 +82,7 @@ export const wantsCancel = (text: string) => has(text, /\b(cancel\w*|radd|call o
 
 const allergenNames = new Map<string, string[]>([
   ...ALLERGENS.map((a) => [a.replace("_", " "), [a]] as [string, string[]]),
-  ...Object.entries(ALLERGEN_ALIASES).map(([word, a]) => [word, [a]] as [string, string[]]),
-  ["nut", ["tree_nut", "peanut"]], // people say "nuts" for both, so avoid both
-  ["nuts", ["tree_nut", "peanut"]],
+  ...Object.entries(ALLERGEN_ALIASES),
 ]);
 const NAME = [...allergenNames.keys()].sort((a, b) => b.length - a.length).join("|"); // longest first: "tree nuts" before "nuts"
 const AVOID_BEFORE = new RegExp(

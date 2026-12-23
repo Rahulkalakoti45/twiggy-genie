@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { distanceKm, etaMinutes, travelMinutes } from "../src/lib/commerce/eta";
 import { checkDish, dietAllows } from "../src/lib/commerce/guardrails";
-import { cheapestByCuisine, filterCatalogue, listCuisines, nameOnlyHint, noMatchHint, searchSchema, tasteToFilters, type Dish, type Restaurant } from "../src/lib/commerce/catalog";
+import { cheapestByCuisine, filterCatalogue, listCuisines, nameOnlyHint, noMatchHint, searchSchema, wordsToFilters, type Dish, type Restaurant } from "../src/lib/commerce/catalog";
 import { statusAt } from "../src/lib/commerce/simulator";
 import { CITIES } from "../src/lib/cities";
 
@@ -110,12 +110,24 @@ test("simulator walks through every status in order", () => {
 });
 
 test("taste words in a query become spice filters", () => {
-  const f = (q: object) => tasteToFilters(searchSchema.parse(q));
+  const f = (q: object) => wordsToFilters(searchSchema.parse(q));
   assert.deepEqual([f({ query: "Spicy biryani" }).query, f({ query: "Spicy biryani" }).min_spice], ["biryani", 3]);
   assert.equal(f({ query: "spicy" }).query, undefined);
   assert.equal(f({ query: "spicy dosa", min_spice: 1 }).min_spice, 1, "an explicit filter wins");
   assert.equal(f({ query: "hot" }).min_spice, 3);
   assert.equal(f({ query: "paneer" }).min_spice, undefined);
+});
+
+test("everyday words in a query find what the person means", () => {
+  const f = (query: string) => wordsToFilters(searchSchema.parse({ query }));
+  assert.equal(f("dosas").query, "dosa");
+  assert.equal(f("Noodles").query, "noodle");
+  assert.equal(f("Dosa Express").query, "dosa express", "not every final s is a plural");
+  assert.deepEqual([f("veg biryani").query, f("veg biryani").veg_only], ["biryani", true]);
+  assert.deepEqual([f("jain food").query, f("jain food").diet], [undefined, "jain"]);
+  assert.equal(f("something sweet").cuisine, "Desserts");
+  assert.deepEqual([f("Sweet Kitchen 36").cuisine, f("Sweet Kitchen 36").query], [undefined, "Sweet Kitchen 36"], "a restaurant's name");
+  assert.equal(wordsToFilters(searchSchema.parse({ query: "sweet", cuisine: "Chinese" })).cuisine, "Chinese", "an explicit filter wins");
 });
 
 test("exclude_allergens and diet only tighten the profile", () => {

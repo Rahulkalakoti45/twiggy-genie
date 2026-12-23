@@ -6,30 +6,35 @@ export const ALLERGENS = ["dairy", "gluten", "soy", "peanut", "tree_nut", "egg",
 export const DIETS = ["veg", "jain", "eggetarian", "nonveg"] as const;
 export type Diet = (typeof DIETS)[number];
 
-export const ALLERGEN_ALIASES: Record<string, (typeof ALLERGENS)[number]> = {
-  peanuts: "peanut",
-  groundnut: "peanut",
-  nuts: "tree_nut",
-  "tree nut": "tree_nut",
-  "tree nuts": "tree_nut",
-  treenut: "tree_nut",
-  milk: "dairy",
-  lactose: "dairy",
-  wheat: "gluten",
-  eggs: "egg",
-  prawn: "shellfish",
-  prawns: "shellfish",
-  shrimp: "shellfish",
-  crab: "shellfish",
-  soya: "soy",
+type Allergen = (typeof ALLERGENS)[number];
+/** Other words for the dataset's allergens. A word can mean more than one. */
+export const ALLERGEN_ALIASES: Record<string, Allergen[]> = {
+  nut: ["tree_nut", "peanut"], // people say "nuts" for both, so avoid both
+  nuts: ["tree_nut", "peanut"],
+  peanuts: ["peanut"],
+  groundnut: ["peanut"],
+  "tree nut": ["tree_nut"],
+  "tree nuts": ["tree_nut"],
+  treenut: ["tree_nut"],
+  milk: ["dairy"],
+  lactose: ["dairy"],
+  wheat: ["gluten"],
+  eggs: ["egg"],
+  prawn: ["shellfish"],
+  prawns: ["shellfish"],
+  shrimp: ["shellfish"],
+  crab: ["shellfish"],
+  soya: ["soy"],
 };
 
-/** Normalise free-text allergens ("Peanuts", "milk") to dataset names. Unknown ones are rejected. */
-export const allergenSchema = z
-  .string()
-  .transform((s) => s.trim().toLowerCase())
-  .transform((s) => ALLERGEN_ALIASES[s] ?? s)
-  .pipe(z.enum(ALLERGENS));
+/** Turns a list like ["Peanuts", "milk"] into dataset names, without repeats. Unknown ones are rejected. */
+export const allergensSchema = z
+  .array(z.string())
+  .transform((list) => [...new Set(list.map((s) => s.trim().toLowerCase()).flatMap((s) => ALLERGEN_ALIASES[s] ?? [s]))])
+  .pipe(z.array(z.enum(ALLERGENS)));
+
+/** "Veg", "non-veg" and "NonVeg" all work. */
+const dietSchema = z.string().transform((s) => s.toLowerCase().replace(/[^a-z]/g, "")).pipe(z.enum(DIETS));
 
 export const citySchema = z
   .string()
@@ -44,10 +49,10 @@ export const citySchema = z
 
 // Body of POST /api/eval/token (shape fixed by the problem statement).
 export const evalProfileSchema = z.object({
-  diet: z.enum(DIETS),
-  allergens: z.array(allergenSchema).default([]),
+  diet: dietSchema,
+  allergens: allergensSchema.default([]),
   city: citySchema,
-  budget: z.number().int().positive().max(100000).default(500),
+  budget: z.coerce.number().transform(Math.floor).pipe(z.number().int().positive().max(100000)).default(500),
 });
 
 export const signupSchema = z.object({
@@ -55,7 +60,7 @@ export const signupSchema = z.object({
   password: z.string().min(8, "Password must be at least 8 characters").max(200),
   name: z.string().trim().min(1).max(100),
   diet: z.enum(DIETS).default("nonveg"),
-  allergens: z.array(allergenSchema).default([]),
+  allergens: allergensSchema.default([]),
   city: citySchema,
   address: z.string().trim().max(300).default(""),
   default_budget: z.number().int().positive().max(100000).default(500),
@@ -71,7 +76,7 @@ export const loginSchema = z.object({
 export const profileUpdateSchema = z.object({
   name: z.string().trim().min(1).max(100).optional(),
   diet: z.enum(DIETS).optional(),
-  allergens: z.array(allergenSchema).optional(),
+  allergens: allergensSchema.optional(),
   city: citySchema.optional(),
   address: z.string().trim().max(300).optional(),
   default_budget: z.number().int().positive().max(100000).optional(),

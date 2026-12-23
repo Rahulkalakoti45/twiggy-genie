@@ -78,16 +78,18 @@ export async function previewOrder(user: User) {
     [id, user.id, cartHash(cart, user.address), summary.total, expiresAt],
   );
   const highValue = summary.total > HIGH_VALUE_THRESHOLD;
+  const overBudget = summary.total > user.default_budget;
+  const tellBudget = overBudget ? ` Tell them ₹${summary.total} is over their usual ₹${user.default_budget} budget.` : "";
   return {
     confirmation_id: id,
     expires_at: expiresAt.toISOString(),
     ...summary,
     budget: user.default_budget,
-    over_budget: summary.total > user.default_budget,
+    over_budget: overBudget,
     requires_high_value_ack: highValue,
     next_step: highValue
-      ? `Show this preview. The total is above ₹${HIGH_VALUE_THRESHOLD}, so ask the user to confirm the amount explicitly, then call place_order with confirmation_id and high_value_ack: true.`
-      : "Show this preview and wait for the user to say yes, then call place_order with this confirmation_id.",
+      ? `Show this preview.${tellBudget} The total is above ₹${HIGH_VALUE_THRESHOLD}, so ask the user to confirm the amount explicitly, then call place_order with confirmation_id and high_value_ack: true.`
+      : `Show this preview.${tellBudget} Wait for the user to say yes, then call place_order with this confirmation_id.`,
   };
 }
 

@@ -10,6 +10,14 @@ import { connection } from "next/server";
 import { getUser } from "@/lib/auth";
 import { createTwiggyServer } from "@/lib/mcp/server";
 
+/** Browser-based MCP clients need CORS. "*" is safe: it never lets another site send our cookie. */
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Authorization, Content-Type, Accept, Mcp-Protocol-Version, Mcp-Session-Id, Last-Event-ID",
+  "Access-Control-Max-Age": "86400",
+};
+
 function unauthorized() {
   return Response.json(
     {
@@ -17,11 +25,11 @@ function unauthorized() {
       error: { code: -32001, message: "Unauthorized: send 'Authorization: Bearer <token>'. Get a test token with POST /api/eval/token." },
       id: null,
     },
-    { status: 401, headers: { "WWW-Authenticate": 'Bearer realm="twiggy", error="invalid_token"' } },
+    { status: 401, headers: { ...CORS, "WWW-Authenticate": 'Bearer realm="twiggy", error="invalid_token"' } },
   );
 }
 
-async function handle(req: Request): Promise<Response> {
+export async function POST(req: Request): Promise<Response> {
   await connection(); // per-user, never prerendered or cached
   const user = await getUser(req);
   if (!user) return unauthorized();
@@ -33,7 +41,9 @@ async function handle(req: Request): Promise<Response> {
   });
   await server.connect(transport);
   try {
-    return await transport.handleRequest(req);
+    const res = await transport.handleRequest(req);
+    Object.entries(CORS).forEach(([name, value]) => res.headers.set(name, value));
+    return res;
   } finally {
     // JSON mode has produced the full response by now, so it's safe to clean up.
     await transport.close();
@@ -41,6 +51,10 @@ async function handle(req: Request): Promise<Response> {
   }
 }
 
-export const POST = handle;
-export const GET = handle; // stateless server: the transport answers 405 (no server-initiated stream)
-export const DELETE = handle;
+export const OPTIONS = () => new Response(null, { status: 204, headers: CORS });
+
+// No server-initiated stream and no sessions to end. The MCP spec's answer to both is 405;
+// an empty 200 stream would make clients reconnect again and again.
+const notAllowed = () => new Response(null, { status: 405, headers: { ...CORS, Allow: "POST, OPTIONS" } });
+export const GET = notAllowed;
+export const DELETE = notAllowed;

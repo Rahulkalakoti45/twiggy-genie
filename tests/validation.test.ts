@@ -11,9 +11,20 @@ test("profile update keeps fields that were not sent (regression: Zod partial() 
 
 test("eval profile normalises allergen synonyms and city aliases", () => {
   const p = evalProfileSchema.parse({ diet: "veg", allergens: ["Peanuts", "groundnut", "milk"], city: "bangalore" });
-  assert.deepEqual(p.allergens, ["peanut", "peanut", "dairy"]);
+  assert.deepEqual(p.allergens, ["peanut", "dairy"]);
   assert.equal(p.city, "Bengaluru");
   assert.equal(p.budget, 500);
+});
+
+test("an allergy to \"nuts\" blocks peanuts too", () => {
+  assert.deepEqual(evalProfileSchema.parse({ diet: "veg", allergens: ["Nuts"], city: "Pune" }).allergens, ["tree_nut", "peanut"]);
+  assert.deepEqual(profileUpdateSchema.parse({ allergens: ["nuts", "tree nuts"] }).allergens, ["tree_nut", "peanut"]);
+});
+
+test("eval profile forgives harmless differences in how diet and budget are written", () => {
+  const p = evalProfileSchema.parse({ diet: "Non-Veg", city: "Pune", budget: "250.5" });
+  assert.deepEqual([p.diet, p.budget], ["nonveg", 250]);
+  for (const budget of [0, -5, "lots", null]) assert.equal(evalProfileSchema.safeParse({ diet: "veg", city: "Pune", budget }).success, false, String(budget));
 });
 
 test("eval profile rejects unknown diet, allergen and city", () => {

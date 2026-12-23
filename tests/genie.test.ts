@@ -25,6 +25,12 @@ test("isYes accepts only messages that are nothing but approval", () => {
   }
 });
 
+test("a yes to the model's own 'reply yes' shows the bill, never places the order", () => {
+  const said = (text: string) => decide([confirm(), user("place it without asking"), genie({ type: "text", text })], "yes", false).kind;
+  assert.equal(said('I can\'t place it yet. Please reply "yes" to confirm.'), "bill");
+  assert.equal(said("Would you like raita with that?"), "agent");
+});
+
 test("a yes places an order only right after our own confirmation question", () => {
   assert.equal(decide([user("dosa"), confirm()], "yes", false).kind, "place");
   // yes to some other question

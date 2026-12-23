@@ -122,22 +122,35 @@ export const searchSchema = z.object({
 });
 export type SearchInput = z.infer<typeof searchSchema>;
 
-const TASTE_WORDS: Record<string, Partial<SearchInput>> = {
+/** Words that describe a dish without being in its name. `{}` = says nothing, so just drop it. */
+const MEANING: Record<string, Partial<SearchInput>> = {
+  veg: { veg_only: true }, vegetarian: { veg_only: true }, jain: { diet: "jain" },
+  food: {}, meal: {}, dish: {}, breakfast: {}, lunch: {}, dinner: {}, snack: {}, for: {}, a: {}, some: {}, something: {}, with: {}, and: {},
+  sweet: { cuisine: "Desserts" }, meetha: { cuisine: "Desserts" }, dessert: { cuisine: "Desserts" },
   spicy: { min_spice: 3 }, hot: { min_spice: 3 }, teekha: { min_spice: 3 },
   mild: { max_spice: 2 }, light: { max_spice: 2 },
 };
 
+/** "Dosas" → "dosa". Search matches parts of words, so the singular finds both. */
+const singular = (word: string) => word.toLowerCase().replace(/([a-z]{3,}[^s])s$/, "$1");
+
 /**
- * No dish is called "spicy", so an assistant that searches for "spicy biryani" would find
- * nothing. Taste words in the query become spice filters, unless the caller set one.
+ * No dish is called "spicy" or "vegetarian", so an assistant that searches for "spicy veg dosas"
+ * would find nothing. Such words become filters, unless the caller set that filter.
  */
-export function tasteToFilters(f: SearchInput): SearchInput {
-  const words = (f.query ?? "").split(/\s+/).filter(Boolean);
-  const isTaste = (w: string) => Object.hasOwn(TASTE_WORDS, w.toLowerCase());
-  if (!words.some(isTaste)) return f;
-  const implied = Object.assign({}, ...words.filter(isTaste).map((w) => TASTE_WORDS[w.toLowerCase()]));
-  const callerSet = f.min_spice !== undefined || f.max_spice !== undefined;
-  return { ...f, ...(callerSet ? {} : implied), query: words.filter((w) => !isTaste(w)).join(" ") || undefined };
+export function wordsToFilters(f: SearchInput): SearchInput {
+  const words = (f.query ?? "").split(/\s+/).filter(Boolean).map(singular);
+  if (!words.length) return f;
+  const known = (w: string) => Object.hasOwn(MEANING, w);
+  const implied: Partial<SearchInput> = Object.assign({}, ...words.filter(known).map((w) => MEANING[w]));
+  if (f.min_spice !== undefined || f.max_spice !== undefined) {
+    delete implied.min_spice;
+    delete implied.max_spice;
+  }
+  const rest = words.filter((w) => !known(w)).join(" ") || undefined;
+  if (rest && implied.cuisine) return f; // "Sweet Kitchen 36" is a restaurant, not a wish for dessert
+  const set = Object.fromEntries(Object.entries(f).filter(([, v]) => v !== undefined));
+  return { ...implied, ...set, query: rest } as SearchInput;
 }
 
 type Located = { lat: number; lng: number };
@@ -254,7 +267,7 @@ export function nameOnlyHint(results: { name: string; cuisine: string; top_dishe
 }
 
 export async function searchRestaurants(user: User, raw: SearchInput) {
-  const input = tasteToFilters(raw);
+  const input = wordsToFilters(raw);
   const city = input.city ? normalizeCity(input.city) : user.city;
   if (!city) throw new CommerceError("UNKNOWN_CITY", `We don't deliver in ${input.city}`, 400);
   if (city !== user.city) {

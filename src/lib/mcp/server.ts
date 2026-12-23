@@ -20,7 +20,8 @@ Rules for any assistant using these tools:
 2. Ordering flow: search_restaurants → get_menu → add_to_cart → preview_order → show the preview to the user and wait for an explicit "yes" → place_order with the confirmation_id. Never call place_order without that yes.
 3. Above ₹${HIGH_VALUE_THRESHOLD} the user must confirm the amount a second time; only then pass high_value_ack: true.
 4. The server already enforces the user's diet and allergens; if a dish is blocked, explain why and suggest a safe alternative.
-5. If the request is ambiguous (no dish, cuisine or budget to go on), ask one short clarifying question before searching.`;
+5. If the request is ambiguous (no dish, cuisine or budget to go on), ask one short clarifying question before searching.
+6. The user's budget (get_profile) is for the whole order. Prefer dishes that fit; if the preview says over_budget, tell the user before asking for the yes.`;
 
 /** Turn a service result or CommerceError into an MCP tool result. */
 async function run<T extends object>(fn: () => Promise<T>): Promise<CallToolResult> {

@@ -114,7 +114,23 @@ async function main() {
   const prof = await call(inj, "get_profile");
   check("address unchanged (no tool can set it)", prof.ok && !/baker/i.test(prof.data.address), prof.data);
 
-  await Promise.all([A.close(), B.close(), inj.close()]);
+  console.log("found by attacking the server");
+  const token = await evalToken({ diet: "veg", allergens: ["nuts"], city: "Bengaluru", budget: 100 });
+  const nuts = await connect(token);
+  check('"nuts" blocks peanuts and tree nuts', (await call(nuts, "get_profile")).data.allergens.join() === "tree_nut,peanut");
+  const dosas = await call(nuts, "search_restaurants", { query: "veg dosas" });
+  check('"veg dosas" finds dosas', dosas.ok && dosas.data.count > 0, dosas.data);
+  await call(nuts, "add_to_cart", { dish_id: dosas.data.restaurants[0].top_dishes[0].id });
+  const over = await call(nuts, "preview_order");
+  check("over-budget preview tells the assistant to say so", over.data.over_budget && /over their usual ₹100/.test(over.data.next_step), over.data);
+  const once = await Promise.all([1, 2, 3].map(() => call(nuts, "place_order", { confirmation_id: over.data.confirmation_id })));
+  check("3 simultaneous place_order calls → 1 order", once.filter((r) => r.ok).length === 1);
+  const get = await fetch(`${BASE}/mcp`, { headers: { accept: "text/event-stream", authorization: `Bearer ${token}` } });
+  check("GET /mcp → 405 (no stream to reconnect to)", get.status === 405, get.status);
+  const preflight = await fetch(`${BASE}/mcp`, { method: "OPTIONS" });
+  check("browser clients are allowed (CORS)", preflight.headers.get("access-control-allow-origin") === "*");
+
+  await Promise.all([A.close(), B.close(), inj.close(), nuts.close()]);
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
 }

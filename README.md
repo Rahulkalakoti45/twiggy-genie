@@ -157,7 +157,7 @@ All routes except `/api/eval/token`, `/api/auth/*` and `/api/health` need `Autho
 ```bash
 npm test                                   # unit tests (guardrails, ETA, search, simulator, sanitizer, Genie's rules, model fallback)
 BASE_URL=http://localhost:3000 npm run smoke   # 29 end-to-end API checks (works against the live URL too)
-BASE_URL=http://localhost:3000 npm run smoke:mcp  # 24 checks through a real MCP client
+BASE_URL=http://localhost:3000 npm run smoke:mcp  # 30 checks through a real MCP client
 ```
 
 ## Feature status

@@ -64,7 +64,10 @@ export function decide(history: GenieMessage[], text: string, cartEmpty: boolean
       : { kind: "place", confirm };
   }
 
-  if (wantsBill(text) && !cartEmpty) return { kind: "bill" };
+  // The model sometimes writes 'reply "yes"' itself, without a bill. That yes must not order anything,
+  // but it shouldn't be lost either: show the real bill with our own question.
+  const toldToSayYes = isYes(text) && !!previous && /\b(reply|say|type)\W+yes\b/i.test(textOf(previous));
+  if ((wantsBill(text) || toldToSayYes) && !cartEmpty) return { kind: "bill" };
 
   // At most one clarifying question in a row: after an answer, however vague, we act.
   const justAsked = !!previous?.parts.some((p) => p.type === "data-asked");

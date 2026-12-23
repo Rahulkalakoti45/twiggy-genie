@@ -156,7 +156,7 @@ the user; the UI offers "Always do this" instead.
 
 **"Spicy" is handled by the server, not the prompt.** No dish has "spicy" in its name, so a search for
 "spicy biryani" found nothing. Telling our model helped only sometimes, and it can't help other
-people's assistants. Now `tasteToFilters` turns the word into `min_spice: 3` for every client.
+people's assistants. Now `wordsToFilters` turns the word into `min_spice: 3` for every client.
 
 **Found in testing: Genie was silently wrong twice.** (1) "Under 300", then "make it two": the preview was
 blocked, so the model quietly went back to one. The newer request now wins and the bill points out the
@@ -221,3 +221,9 @@ cards, the opening question and the prompt all use that list. (2) The prompt als
 so Genie says so and offers choices instead of picking a replacement. (3) The usual budget is now split over the
 portions when searching. It is still not a hard limit: naming a dearer dish works, and the bill shows a warning.
 Also, "Biryani Express 31" sells only desserts, so a search that matches nothing but a shop's name now says that.
+
+**Found by attacking our own server.** (1) A profile allergy to "nuts" was saved as tree nuts only, so peanut dishes
+got through; in chat the same word already meant both. There is now one list for both paths. (2) `GET /mcp` answered
+200 with an empty stream, which makes clients reconnect in a loop; it is now 405, as the MCP spec says for servers
+without one. (3) Searches for "dosas" or "veg food" found nothing, because search looks for the exact words.
+Four `place_order` calls at the same moment with one confirmation id still made exactly one order: the row is locked.
