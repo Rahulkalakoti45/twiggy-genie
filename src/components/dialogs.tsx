@@ -4,7 +4,7 @@ import { useState } from "react";
 import { api, errorText, type PublicUser } from "./api";
 import { ProfileFields, readProfile } from "./profile-fields";
 
-function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   return (
     <dialog ref={(el) => { if (el && !el.open) el.showModal(); }} onClose={onClose}
       className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-xl bg-paper p-6 text-ink backdrop:bg-ink/50">

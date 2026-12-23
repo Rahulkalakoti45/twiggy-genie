@@ -194,3 +194,13 @@ testing at once would break each other's orders.
 `ask_user`, but the prompt still said "search", and Groq rejects a call to a tool that isn't allowed.
 Gemini had hidden this. The prompt now describes only the tools the turn has, and if the model still fails
 when a question is required, code asks a standard one. Lesson: test the fallback on its own.
+
+**The dishes are drawn in code.** The dataset has no photos, and stock photos would show food the restaurant
+doesn't make. `dish-art.tsx` maps each dish name to a small recipe (a shape and colours) and draws an SVG.
+The "random" placement is seeded by the name, so the server and the browser draw the same picture. The first
+version shared one random generator between renders, so React's second render moved every grain of rice and
+reported a hydration mismatch. Now each render makes its own.
+
+**Dish cards don't use the AI.** Choosing one is a normal cart call followed by "Show me the final bill", which
+code answers. It takes well under a second and uses no free-tier quota. The order still needs a yes. Cards are
+hidden when the cart has several dishes, because "instead" would be unclear.

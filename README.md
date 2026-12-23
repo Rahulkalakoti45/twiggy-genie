@@ -188,3 +188,4 @@ BASE_URL=http://localhost:3000 npm run smoke:mcp  # 24 checks through a real MCP
 | 21 Dec | Claude Code | MCP server, output schemas, MCP client smoke test | Chose stateless JSON mode over sessions/SSE (serverless); kept tools as thin wrappers so guardrails can't diverge between REST and MCP |
 | 22 Dec | Claude Code | Genie agent, chat API, model fallback, tests | Took `place_order` away from the model; found in testing that free LLM quotas run out mid-chat, so added a fallback chain and compact tool results |
 | 23 Dec | Claude Code | Web app, chat-only allergy rules, live tracking, retry when rate-limited | Made the stated limit a warning when the user later asks for more; moved "spicy" handling from the prompt to the server so every MCP client benefits |
+| 23 Dec | Claude Code | Redesigned the web app: drawn dishes, the cart as a thali, dish cards, bill card, moving scooter | Rejected the first, plainer design and asked for a stronger one |

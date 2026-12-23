@@ -5,9 +5,15 @@ import { DefaultChatTransport } from "ai";
 import { useEffect, useRef, useState } from "react";
 import { textOf, type GenieMessage } from "@/lib/genie/gate";
 import { readableError } from "./api";
+import { DishArt } from "./dish-art";
 import { Message, type MessageActions } from "./message";
 
-const IDEAS = ["Something spicy under ₹300 in 30 minutes", "Biryani for two", "A dessert under ₹150", "Kuch accha khana hai"];
+const IDEAS = [
+  { text: "Something spicy under ₹300 in 30 minutes", dish: "Schezwan Fried Rice" },
+  { text: "Biryani for two", dish: "Veg Dum Biryani" },
+  { text: "Kuch meetha, 200 ke andar", dish: "Gulab Jamun" },
+  { text: "A light South Indian lunch", dish: "Idli Sambar" },
+];
 
 /** Sends only the new text. The server keeps the history and tells us the conversation id. */
 function transportFor(conversationId: string | null) {
@@ -30,7 +36,7 @@ type Props = {
   outboxRef: React.RefObject<((text: string) => void) | null>;
   onBusy: (busy: boolean) => void;
   onData: (part: { type: string; data: unknown }) => void;
-  actions: Pick<MessageActions, "saveNoted" | "isSaved">;
+  actions: Pick<MessageActions, "saveNoted" | "isSaved" | "choose" | "cartCount">;
 };
 
 export function Chat({ conversation, outboxRef, onBusy, onData, actions }: Props) {
@@ -57,10 +63,16 @@ export function Chat({ conversation, outboxRef, onBusy, onData, actions }: Props
       <div className="min-h-0 flex-1 overflow-y-auto px-4 sm:px-8">
         <div className="mx-auto max-w-2xl space-y-6 py-6" role="log">
           {!messages.length && (
-            <div className="space-y-5 pt-[8vh]">
-              <h1 className="font-display text-4xl font-bold tracking-tight text-balance sm:text-5xl">What do you feel like eating?</h1>
-              <div className="flex flex-wrap gap-2">
-                {IDEAS.map((t) => <button key={t} onClick={() => send(t)} className="btn btn-quiet py-2 text-left">{t}</button>)}
+            <div className="space-y-7 pt-[5vh]">
+              <h1 className="font-display text-5xl leading-none font-extrabold tracking-[-0.03em] text-balance sm:text-6xl">What do you feel like eating?</h1>
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                {IDEAS.map(({ text, dish }, i) => (
+                  <button key={text} onClick={() => send(text)} style={{ animationDelay: `${i * 60}ms` }}
+                    className="rise group flex items-center gap-3 rounded-xl bg-card p-3 pr-4 text-left text-lg leading-snug font-semibold transition-colors hover:bg-marigold">
+                    <DishArt name={dish} className="size-18 shrink-0 transition-transform duration-300 group-hover:rotate-12" />
+                    {text}
+                  </button>
+                ))}
               </div>
             </div>
           )}
@@ -74,11 +86,11 @@ export function Chat({ conversation, outboxRef, onBusy, onData, actions }: Props
         </div>
       </div>
       <form onSubmit={(e) => { e.preventDefault(); send(draft); }} className="mx-auto flex w-full max-w-2xl items-end gap-2 px-4 pt-2 pb-4 sm:px-0">
-        <textarea ref={input} value={draft} rows={1} maxLength={1000} aria-label="Message Genie" placeholder="Ask in English, Hindi or Hinglish"
+        <textarea ref={input} value={draft} rows={1} maxLength={1000} aria-label="Message Genie" placeholder="English, Hindi or Hinglish"
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(draft); } }}
-          className="field field-sizing-content max-h-40 min-h-12 resize-none py-3" />
-        <button disabled={busy || !draft.trim()} className="btn btn-main h-12">Send</button>
+          className="field field-sizing-content max-h-40 min-h-14 resize-none rounded-xl border-2 py-3.5 text-lg" />
+        <button disabled={busy || !draft.trim()} className="btn btn-main h-14 rounded-xl px-6 text-lg">Send</button>
       </form>
     </section>
   );

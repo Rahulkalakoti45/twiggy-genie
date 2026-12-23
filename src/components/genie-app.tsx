@@ -2,7 +2,7 @@
 
 import { useCallback, useRef, useState } from "react";
 import type { CartView, GenieData, GenieMessage, OrderView } from "@/lib/genie/gate";
-import { api, rupees, type PublicUser } from "./api";
+import { api, errorText, rupees, type PublicUser } from "./api";
 import { Chat } from "./chat";
 import { ConnectDialog, ProfileDialog } from "./dialogs";
 import { allergenLabel, DIET_LABEL } from "./profile-fields";
@@ -23,6 +23,7 @@ export function GenieApp(initial: Props) {
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState<"profile" | "connect" | null>(null);
   const [panelOpen, setPanelOpen] = useState(false); // phones only; always visible on wide screens
+  const [notice, setNotice] = useState("");
   const outboxRef = useRef<((text: string) => void) | null>(null);
 
   // The chat stream carries cart and order updates as each tool finishes.
@@ -40,12 +41,28 @@ export function GenieApp(initial: Props) {
     else setDialog("profile"); // couldn't save in one click: let them do it by hand
   }
 
+  /** Swap the plate to one dish from the cards under a reply, then show its bill. */
+  async function choose(dishId: string) {
+    try {
+      const old = cart.items[0]; // the cards only show while there is at most one dish
+      let next = (await api<{ cart: CartView }>("/api/cart/items", "POST", { dish_id: dishId, quantity: old?.quantity ?? 1, replace_cart: true })).cart;
+      // Another restaurant's dish is already gone; one from the same restaurant is removed here.
+      if (old && next.items.some((i) => i.dish_id === old.dish_id)) {
+        next = (await api<{ cart: CartView }>(`/api/cart/items/${old.dish_id}`, "DELETE")).cart;
+      }
+      setCart(next);
+      outboxRef.current?.("Show me the final bill");
+    } catch (err) {
+      setNotice(errorText(err));
+    }
+  }
+
   const active = order && order.status !== "DELIVERED" && order.status !== "CANCELLED";
   const panelLabel = cart.empty ? (active ? "Track order" : "Cart") : `Cart, ${rupees(cart.items_total)}`;
   return (
     <div className="flex h-dvh flex-col">
-      <header className="flex items-center gap-2 border-b border-line px-4 py-2.5 sm:gap-4 sm:px-6">
-        <p className="font-display text-xl font-bold text-leaf">Twiggy</p>
+      <header className="flex items-center gap-2 px-4 py-3 sm:gap-4 sm:px-6">
+        <p className="font-display text-2xl font-bold text-leaf">Twiggy</p>
         <button onClick={() => setDialog("profile")} className="min-w-0 truncate rounded-full bg-mint px-3 py-1.5 text-sm font-medium hover:bg-line" title="Edit your profile">
           {DIET_LABEL[user.diet]}{user.allergens.length ? `, no ${user.allergens.map(allergenLabel).join(", ")}` : ""} in {user.city}
         </button>
@@ -55,14 +72,16 @@ export function GenieApp(initial: Props) {
           <button onClick={() => setPanelOpen((o) => !o)} aria-expanded={panelOpen} className="hover:underline lg:hidden">{panelOpen ? "Back to chat" : panelLabel}</button>
         </nav>
       </header>
+      {notice && <p role="alert" className="px-4 pb-2 font-semibold text-chilli sm:px-6">{notice} <button onClick={() => setNotice("")} className="underline">Dismiss</button></p>}
       <main className="flex min-h-0 flex-1">
         <div className={`min-w-0 flex-1 flex-col ${panelOpen ? "hidden lg:flex" : "flex"}`}>
-          <Chat key={chat.key} conversation={chat.conversation} outboxRef={outboxRef} onBusy={setBusy} onData={onData} actions={{ saveNoted, isSaved }} />
+          <Chat key={chat.key} conversation={chat.conversation} outboxRef={outboxRef} onBusy={setBusy} onData={onData} actions={{ saveNoted, isSaved, choose, cartCount: cart.items.length }} />
         </div>
-        <aside className={`w-full space-y-4 overflow-y-auto p-4 lg:block lg:w-88 lg:border-l lg:border-line lg:p-5 ${panelOpen ? "block" : "hidden"}`}>
-          <CartPanel cart={cart} busy={busy} onCart={setCart} onCheckout={() => { setPanelOpen(false); outboxRef.current?.("Show me the final bill"); }} />
-          {order && <OrderPanel key={order.order_id} order={order} onOrder={setOrder} />}
-          <button onClick={() => setDialog("connect")} className="text-sm font-semibold text-leaf underline underline-offset-2 sm:hidden">Use your own AI</button>
+        <aside className={`w-full space-y-6 overflow-x-hidden overflow-y-auto bg-leaf p-5 lg:block lg:w-96 lg:rounded-tl-3xl lg:p-6 ${panelOpen ? "block" : "hidden"}`}>
+          {/* While food is on its way and the cart is empty, the plate shows that order. */}
+          {!(cart.empty && active) && <CartPanel cart={cart} busy={busy} onCart={setCart} onCheckout={() => { setPanelOpen(false); outboxRef.current?.("Show me the final bill"); }} />}
+          {order && <OrderPanel key={order.order_id} order={order} showPlate={cart.empty && !!active} onOrder={setOrder} />}
+          <button onClick={() => setDialog("connect")} className="text-sm font-semibold text-white underline underline-offset-2 sm:hidden">Use your own AI</button>
         </aside>
       </main>
       {dialog === "profile" && <ProfileDialog user={user} onSaved={setUser} onClose={() => setDialog(null)} />}
