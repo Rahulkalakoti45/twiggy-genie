@@ -13,7 +13,8 @@
     "test": "tsx --test tests/*.test.ts",
     "smoke": "tsx scripts/smoke.ts",
     "smoke:mcp": "tsx scripts/mcp-smoke.ts",
-    "chat": "tsx scripts/chat.ts"
+    "chat": "tsx scripts/chat.ts",
+    "demo:users": "tsx scripts/demo-users.ts"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.148",
