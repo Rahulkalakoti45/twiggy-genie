@@ -36,6 +36,8 @@ async function main() {
         const out = JSON.stringify("output" in p ? p.output : p.state) ?? "";
         console.log(`  🔧 ${p.toolName}(${JSON.stringify(p.input)}) → ${out.includes('"error"') ? out.slice(0, 220) : "ok"}`);
       } else if (p.type === "text") console.log(`🧞 ${p.text}`);
+      else if (p.type === "data-asked") p.data.options?.forEach((o) => console.log(`   • ${o}`));
+      else if (p.type === "data-noted") console.log(`  📝 noted: ${[...p.data.allergens, p.data.diet].filter(Boolean).join(", ")}`);
       else if (p.type === "data-confirm") console.log(`  ⏸  waiting for yes (${p.data.stage}, ₹${p.data.total})`);
     }
     const s = reply?.metadata;

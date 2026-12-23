@@ -3,10 +3,10 @@ import { test } from "node:test";
 import type { LanguageModelV4 } from "@ai-sdk/provider";
 import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
-import { decide, type ConfirmRequest, type GenieMessage } from "../src/lib/genie/gate";
-import { isBareReference, isVague, isYes, statedLimit, wantsCancel } from "../src/lib/genie/intent";
-import { configuredModels, withFallback } from "../src/lib/genie/models";
-import { enforceLimit, forModel } from "../src/lib/genie/tools";
+import { decide, newlyStated, statedProfile, type ConfirmRequest, type GenieMessage } from "../src/lib/genie/gate";
+import { isBareReference, isVague, isYes, replyLanguage, statedAllergens, statedDiet, statedLimit, wantsCancel } from "../src/lib/genie/intent";
+import { configuredModels, rateLimitWait, withFallback } from "../src/lib/genie/models";
+import { enforceLimit, forModel, unsafeItems } from "../src/lib/genie/tools";
 
 const user = (text: string): GenieMessage => ({ id: "u", role: "user", parts: [{ type: "text", text }] });
 const genie = (...parts: GenieMessage["parts"]): GenieMessage => ({ id: "a", role: "assistant", parts });
@@ -77,11 +77,22 @@ test("the stated limit is remembered, replaced and enforced on previews", () => 
   assert.equal(limitOf([user("dinner under 300"), confirm()], "no budget"), null);
   assert.ok("error" in enforceLimit({ total: 301 }, 300));
   assert.deepEqual(enforceLimit({ total: 300 }, 300), { total: 300 });
+  // "make it two" is a newer request than "under 300": show it, but point out the total
+  assert.deepEqual(enforceLimit({ total: 544 }, 300, false), { total: 544, over_stated_limit: 300 });
+  const twice = decide([user("dinner under 300"), confirm()], "make it two", false);
+  assert.ok(twice.kind === "agent" && !twice.limitIsFirm);
 });
 
 test("cancel_order is unlocked only by a message about cancelling", () => {
   assert.equal(wantsCancel("please cancel my order"), true);
   assert.equal(wantsCancel("where is my order"), false);
+});
+
+test("'show me the final bill' is answered by code when there is a cart", () => {
+  assert.equal(decide([], "Show me the final bill", false).kind, "bill");
+  assert.equal(decide([], "checkout", false).kind, "bill");
+  assert.equal(decide([], "Show me the final bill", true).kind, "agent");
+  assert.equal(decide([], "show me biryani", false).kind, "agent");
 });
 
 test("the model never sees a confirmation id", () => {
@@ -122,11 +133,77 @@ test("fallback skips rate-limited, broken and hanging models without losing outp
   const types = await firstText(withFallback([rateLimited, failsInStream, hangs, answers("good")], (id) => { used = id; }, 30));
   assert.equal(used, "good");
   assert.deepEqual(types, ["stream-start", "text-start", "text-delta"]);
-  await assert.rejects(firstText(withFallback([rateLimited])), /429/);
+  await assert.rejects(firstText(withFallback([failsInStream])), /overloaded/);
+});
+
+test("when every model is rate-limited, wait as told and try once more", async () => {
+  let calls = 0;
+  const recovers = new MockLanguageModelV4({
+    modelId: "recovers",
+    doStream: async (o) => {
+      if (++calls === 1) throw new Error("429 quota exceeded. Please retry in 5ms.");
+      return answers("x").doStream(o);
+    },
+  });
+  assert.deepEqual(await firstText(withFallback([recovers, failsInStream])), ["stream-start", "text-start", "text-delta"]);
+  assert.equal(calls, 2);
+  assert.equal(rateLimitWait(new Error("Quota exceeded. Please retry in 12.5s.")), 12_750);
+  assert.equal(rateLimitWait(new Error("bad request")), null);
 });
 
 test("models without an API key are skipped", () => {
   const env = { GEMINI_API_KEY: "x", GENIE_MODELS: "groq:a, google:b" } as unknown as NodeJS.ProcessEnv;
   assert.deepEqual(configuredModels(env).map((m) => m.modelId), ["b"]);
   assert.throws(() => withFallback([]), /GEMINI_API_KEY/);
+});
+
+// ---------- allergies and diet mentioned only in chat ----------
+
+test("statedAllergens reads what to avoid, not what to eat", () => {
+  const cases: [string, string[]][] = [
+    ["chinese food, I am allergic to soy", ["soy"]],
+    ["jain food, gluten free", ["gluten"]],
+    ["a vegetarian dinner without dairy under 350", ["dairy"]],
+    ["no peanuts, I am vegetarian", ["peanut"]],
+    ["I'm allergic to eggs, milk and prawns", ["egg", "dairy", "shellfish"]],
+    ["no nuts please", ["tree_nut", "peanut"]],
+    ["mujhe peanut se allergy hai", ["peanut"]],
+    ["I can't have wheat", ["gluten"]],
+    ["egg fried rice please", []],
+    ["no, egg biryani", []],
+    ["I'm not allergic to peanuts", []],
+    ["no nut allergy", []],
+    ["prawn curry", []],
+  ];
+  for (const [text, want] of cases) assert.deepEqual(statedAllergens(text).sort(), want.sort(), text);
+});
+
+test("statedDiet needs a statement about the person, or 'jain'", () => {
+  assert.equal(statedDiet("I'm vegetarian"), "veg");
+  assert.equal(statedDiet("get me a light jain lunch"), "jain");
+  assert.equal(statedDiet("veg biryani"), null);
+});
+
+test("chat rules last for the whole conversation and only get stricter", () => {
+  const history = [user("I'm vegetarian and allergic to soy"), genie({ type: "text", text: "Noted" })];
+  assert.deepEqual(statedProfile(history, "chilli paneer"), { allergens: ["soy"], diet: "veg" });
+  const saved = { diet: "nonveg" as const, allergens: ["egg"] };
+  assert.deepEqual(newlyStated(saved, [], "allergic to egg and soy"), { allergens: ["soy"], diet: null });
+  assert.equal(newlyStated(saved, history, "remember, no soy"), null, "noted once, not every turn");
+});
+
+test("a cart item that breaks a chat-only allergy is caught", () => {
+  const item = { dish_id: "D1", name: "Chilli Paneer", veg_type: "veg" as const, jain_friendly: false, allergens: ["soy", "dairy"] };
+  assert.equal(unsafeItems({ items: [item] }, { diet: "nonveg", allergens: ["soy"] }).length, 1);
+  assert.equal(unsafeItems({ items: [item] }, { diet: "nonveg", allergens: ["egg"] }).length, 0);
+  assert.equal(unsafeItems({ items: [item] }, { diet: "jain", allergens: [] }).length, 1);
+});
+
+test("the reply language follows the user, not the food", () => {
+  assert.equal(replyLanguage(["order from Spice House 7, whatever they recommend"]), "English");
+  assert.equal(replyLanguage(["300 ke andar kuch spicy"]), "Hinglish");
+  assert.equal(replyLanguage(["kuch accha khana hai", "North Indian"]), "Hinglish");
+  assert.equal(replyLanguage(["kuch accha khana hai", "10 paneer butter masala for the office"]), "English");
+  assert.equal(replyLanguage(["कुछ तीखा चाहिए"]), "Hindi");
+  assert.equal(replyLanguage(["ஏதாவது காரமாக"]), "the language the user writes in");
 });

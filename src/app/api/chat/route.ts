@@ -10,7 +10,7 @@ import { configuredModels, NoModelError, withFallback } from "@/lib/genie/models
 import { createConversation, loadConversation, saveConversation } from "@/lib/genie/store";
 import { bodyOf, withUser } from "@/lib/http";
 
-export const maxDuration = 60;
+export const maxDuration = 120; // a turn may wait for a free LLM quota to refill
 
 const chatSchema = z.object({
   conversation_id: z.uuid().nullish(),

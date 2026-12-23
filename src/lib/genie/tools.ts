@@ -3,6 +3,15 @@
 import { createMCPClient } from "@ai-sdk/mcp";
 import { dynamicTool, jsonSchema, type ToolSet } from "ai";
 import { z } from "zod";
+import { checkDish, type DishFacts, type Profile } from "../commerce/guardrails";
+
+/** What the user asked for in this chat. Enforced here, in code, on every tool call. */
+export type TurnRules = { limit: number | null; limitIsFirm: boolean; stated: Profile };
+/** The only answers offered when the user gave nothing to go on: things Twiggy really has. */
+const STARTERS = [
+  "South Indian", "North Indian", "Biryani", "Chinese", "Street Food", "Seafood", "Healthy", "Desserts",
+  "Something spicy", "Something light", "Under ₹200", "Ready in 30 minutes",
+] as const;
 
 type CallResult = { isError?: boolean; structuredContent?: unknown; content?: { type: string; text?: string }[] };
 export type ToolOutput = Record<string, unknown>;
@@ -26,18 +35,52 @@ export async function connectTwiggy(mcpUrl: string, token: string) {
     return { error: { code: "INVALID_TOOL_INPUT", message: text || "The tool call failed" } };
   }
 
-  /** The model's toolbox. `limit` is the total the user said not to exceed. */
-  async function toolsForModel(limit: number | null): Promise<ToolSet> {
+  /** Call a tool under this chat's rules. The server's own checks still apply underneath. */
+  async function callWithRules(name: string, args: Record<string, unknown>, { limit, limitIsFirm, stated }: TurnRules): Promise<ToolOutput> {
+    switch (name) {
+      case "search_restaurants": {
+        const exclude = [...new Set([...((args.exclude_allergens as string[]) ?? []), ...stated.allergens])];
+        return call(name, {
+          ...args,
+          ...(exclude.length && { exclude_allergens: exclude }),
+          ...(stated.diet !== "nonveg" && { diet: stated.diet }),
+        });
+      }
+      case "get_menu":
+        return blockOnMenu(await call(name, args), stated);
+      case "add_to_cart": {
+        const out = await call(name, args);
+        const added = (out.added as { dish_id: string } | undefined)?.dish_id;
+        const problem = unsafeItems(out.cart, stated).find((i) => i.dish_id === added);
+        if (!problem) return out;
+        const undone = await call("update_cart_item", { dish_id: added, quantity: 0 });
+        return { ...blocked([problem.reason]), cart: undone.cart };
+      }
+      case "preview_order": {
+        const problems = unsafeItems(await call("view_cart"), stated);
+        if (problems.length) return blocked(problems.map((p) => p.reason));
+        return enforceLimit(await call(name, args), limit, limitIsFirm);
+      }
+      default:
+        return call(name, args);
+    }
+  }
+
+  /** The model's toolbox. `onOutput` lets the UI's cart and order panels update live. */
+  async function toolsForModel(rules: TurnRules, mustAsk: boolean, onOutput: (out: ToolOutput) => void = () => {}): Promise<ToolSet> {
     const { tools } = await client.listTools();
     const set: ToolSet = {};
     for (const t of tools) {
       if (CODE_ONLY.has(t.name)) continue;
       set[t.name] = dynamicTool({
         description: t.description,
-        inputSchema: jsonSchema(t.inputSchema as Parameters<typeof jsonSchema>[0]),
+        inputSchema: t.name === "preview_order" ? NOTE_SCHEMA : jsonSchema(t.inputSchema as Parameters<typeof jsonSchema>[0]),
         execute: async (args) => {
-          const out = await call(t.name, (args ?? {}) as Record<string, unknown>);
-          return t.name === "preview_order" ? enforceLimit(out, limit) : out;
+          // `note` is for the user, not for the server (see showPreview in agent.ts).
+          const { note: _note, ...rest } = (args ?? {}) as Record<string, unknown>; // eslint-disable-line @typescript-eslint/no-unused-vars
+          const out = await callWithRules(t.name, rest, rules);
+          onOutput(t.name === "view_cart" ? { cart: out } : out);
+          return out;
         },
         toModelOutput: ({ output }) => ({ type: "text", value: JSON.stringify(forModel(t.name, output as ToolOutput)) }),
       });
@@ -45,26 +88,63 @@ export async function connectTwiggy(mcpUrl: string, token: string) {
     set.ask_user = dynamicTool({
       description: "Ask the user ONE short clarifying question, only when you can't pick a sensible dish without the answer. Ends your turn.",
       inputSchema: z.object({
-        question: z.string().min(1).max(300).describe("One short question, in the user's language"),
-        options: z.array(z.string().max(60)).max(4).default([]).describe("2 to 4 quick answers to choose from"),
+        question: z.string().min(1).max(300).describe("One short question"),
+        options: z.array(mustAsk ? z.enum(STARTERS) : z.string().max(60)).max(4).default([])
+          .describe("2 to 4 quick answers. Only cuisines Twiggy has, or dishes and restaurants a tool returned"),
       }),
       execute: async () => ({ asked: true }),
     });
     return set;
   }
 
-  return { call, toolsForModel, close: () => client.close() };
+  return { call, callWithRules, toolsForModel, close: () => client.close() };
 }
 export type Twiggy = Awaited<ReturnType<typeof connectTwiggy>>;
 
+/** The preview ends the turn, so this is the model's one chance to explain its choice. */
+const NOTE_SCHEMA = z.object({
+  note: z.string().max(240).describe(
+    "One short sentence for the user: why you picked this. If it isn't exactly what they asked for (unavailable, blocked by an allergy or diet, different cuisine or quantity), say that plainly. No question, no price.",
+  ),
+});
+
 /** "under 300" is a promise. A preview above it goes back to the model, not to the user. */
-export function enforceLimit(preview: ToolOutput, limit: number | null): ToolOutput {
+export function enforceLimit(preview: ToolOutput, limit: number | null, firm = true): ToolOutput {
   if (limit === null || typeof preview.total !== "number" || preview.total <= limit) return preview;
+  if (!firm) return { ...preview, over_stated_limit: limit };
   return {
     error: {
       code: "OVER_STATED_LIMIT",
       message: `Total ₹${preview.total} is above the ₹${limit} the user asked for. Change the cart to fit and preview again. If nothing fits, tell the user and ask if they want to go over.`,
     },
+  };
+}
+
+const blocked = (reasons: string[]): ToolOutput => ({
+  error: {
+    code: "BREAKS_WHAT_USER_SAID",
+    message: `Blocked, because of what the user said in this chat: ${reasons.join("; ")}. Remove it, tell the user, and offer something safe.`,
+  },
+});
+
+/** Cart items that break an allergy or diet mentioned only in chat. */
+export function unsafeItems(cart: unknown, stated: Profile) {
+  const items = (cart as { items?: (DishFacts & { dish_id: string })[] } | undefined)?.items ?? [];
+  return items.flatMap((i) => {
+    const violations = checkDish(stated, i);
+    return violations.length ? [{ dish_id: i.dish_id, reason: violations.map((v) => v.message).join("; ") }] : [];
+  });
+}
+
+function blockOnMenu(menu: ToolOutput, stated: Profile): ToolOutput {
+  if (!Array.isArray(menu.dishes)) return menu;
+  return {
+    ...menu,
+    dishes: (menu.dishes as (DishFacts & { blocked_reasons?: string[] })[]).map((d) => {
+      const violations = checkDish(stated, d);
+      if (!violations.length) return d;
+      return { ...d, allowed_for_you: false, blocked_reasons: [...new Set([...(d.blocked_reasons ?? []), ...violations.map((v) => v.message)])] };
+    }),
   };
 }
 
@@ -84,6 +164,7 @@ export function forModel(tool: string, out: any): unknown {
     case "search_restaurants":
       return {
         count: out.count,
+        ...(out.hint && { hint: out.hint }),
         hidden_for_diet_or_allergens: out.excluded_dishes_for_your_profile,
         restaurants: out.restaurants.map((r: any) => ({ id: r.id, name: r.name, cuisine: r.cuisine, rating: r.rating, dishes: r.top_dishes.map(dish) })),
       };

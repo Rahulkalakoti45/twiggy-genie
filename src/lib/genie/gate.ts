@@ -2,7 +2,11 @@
 //   1. may this order be placed?   2. may (or must) we ask a question instead of acting?
 // Pure functions over the saved conversation, so every rule is unit-tested.
 import type { UIMessage } from "ai";
-import { isBareReference, isVague, isYes, statedLimit, wantsCancel } from "./intent";
+import type { viewCart } from "../commerce/cart";
+import type { Profile } from "../commerce/guardrails";
+import type { getOrder } from "../commerce/orders";
+import type { Diet } from "../validation";
+import { isBareReference, isVague, isYes, statedAllergens, statedDiet, statedLimit, wantsBill, wantsCancel } from "./intent";
 
 /** Written by our code (never by the model) when it asks "shall I place this order?". */
 export type ConfirmRequest = {
@@ -20,7 +24,18 @@ export type TurnMetadata = {
   output_tokens?: number;
   latency_ms?: number;
 };
-export type GenieMessage = UIMessage<TurnMetadata, { confirm: ConfirmRequest; asked: { question: string } }>;
+export type CartView = Awaited<ReturnType<typeof viewCart>>;
+export type OrderView = Awaited<ReturnType<typeof getOrder>>;
+export type GenieData = {
+  confirm: ConfirmRequest;
+  asked: { question: string; options?: string[] };
+  /** New allergies or diet from this message that the saved profile doesn't have. */
+  noted: { allergens: string[]; diet: Diet | null };
+  /** Live updates for the side panel. Streamed to the browser, never saved. */
+  cart: CartView;
+  order: OrderView;
+};
+export type GenieMessage = UIMessage<TurnMetadata, GenieData>;
 
 export const textOf = (m: GenieMessage) => m.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join(" ");
 
@@ -33,7 +48,8 @@ function lastAssistant(history: GenieMessage[]) {
 export type Decision =
   | { kind: "place"; confirm: ConfirmRequest }
   | { kind: "reconfirm_amount"; confirm: ConfirmRequest }
-  | { kind: "agent"; mustAsk: boolean; mayAsk: boolean; mayCancel: boolean; limit: number | null };
+  | { kind: "bill" }
+  | { kind: "agent"; mustAsk: boolean; mayAsk: boolean; mayCancel: boolean; limit: number | null; limitIsFirm: boolean };
 
 /**
  * A "yes" only counts as a reply to the confirmation question in the message directly
@@ -48,6 +64,8 @@ export function decide(history: GenieMessage[], text: string, cartEmpty: boolean
       : { kind: "place", confirm };
   }
 
+  if (wantsBill(text) && !cartEmpty) return { kind: "bill" };
+
   // At most one clarifying question in a row: after an answer, however vague, we act.
   const justAsked = !!previous?.parts.some((p) => p.type === "data-asked");
   const nothingToGoOn = (isVague(text) && cartEmpty) || (isBareReference(text) && cartEmpty && history.length === 0);
@@ -57,6 +75,8 @@ export function decide(history: GenieMessage[], text: string, cartEmpty: boolean
     mayAsk: !justAsked,
     mayCancel: wantsCancel(text),
     limit: currentLimit(history, text),
+    // "under 300", then "make it two": the newer request wins, so warn about 300 instead of refusing.
+    limitIsFirm: !isBareReference(text),
   };
 }
 
@@ -71,6 +91,31 @@ export function currentLimit(history: GenieMessage[], text: string): number | nu
     if (limit !== undefined) return limit;
   }
   return null;
+}
+
+const STRICTNESS: Diet[] = ["nonveg", "eggetarian", "veg", "jain"];
+
+/**
+ * Allergies and diet the user mentioned anywhere in this chat, on top of the saved profile.
+ * Mentions only ever make the rules stricter; loosening them needs a profile change.
+ */
+export function statedProfile(history: GenieMessage[], text: string): Profile {
+  const said = [...history.filter((m) => m.role === "user").map(textOf), text];
+  const diets = said.map(statedDiet).filter((d) => d !== null);
+  return {
+    allergens: [...new Set(said.flatMap(statedAllergens))],
+    diet: diets.reduce<Diet>((a, b) => (STRICTNESS.indexOf(b) > STRICTNESS.indexOf(a) ? b : a), "nonveg"),
+  };
+}
+
+/** What this message adds that neither the saved profile nor the earlier chat had. */
+export function newlyStated(saved: Profile, history: GenieMessage[], text: string): GenieData["noted"] | null {
+  const before = statedProfile(history, "");
+  const now = statedProfile([], text);
+  const allergens = now.allergens.filter((a) => !saved.allergens.includes(a) && !before.allergens.includes(a));
+  const stricter = (d: Diet) => STRICTNESS.indexOf(now.diet) > STRICTNESS.indexOf(d);
+  const diet = stricter(saved.diet) && stricter(before.diet) ? now.diet : null;
+  return allergens.length || diet ? { allergens, diet } : null;
 }
 
 export const isErrorOutput = (o: unknown): o is { error: { code: string; message: string } } =>

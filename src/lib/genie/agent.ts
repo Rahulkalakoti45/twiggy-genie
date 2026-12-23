@@ -3,6 +3,7 @@
 // decide() (gate.ts) picks the path first, in code:
 //   place             a real "yes" to our own question → we call place_order, no LLM involved
 //   reconfirm_amount  first "yes" to a total above ₹2,000 → we ask again
+//   bill              "show me the bill" → preview, no LLM needed
 //   agent             everything else → the LLM works with the MCP tools, minus place_order
 import {
   convertToModelMessages, createUIMessageStream, generateId, hasToolCall, isStepCount, pruneMessages, streamText, toUIMessageStream,
@@ -11,9 +12,10 @@ import {
 import type { User } from "../auth";
 import { viewCart } from "../commerce/cart";
 import { HIGH_VALUE_THRESHOLD } from "../commerce/guardrails";
-import { decide, isErrorOutput, type ConfirmRequest, type GenieMessage, type TurnMetadata } from "./gate";
+import { decide, isErrorOutput, newlyStated, statedProfile, textOf, type CartView, type ConfirmRequest, type GenieMessage, type OrderView, type TurnMetadata } from "./gate";
+import { replyLanguage } from "./intent";
 import { buildPrompt } from "./prompt";
-import { connectTwiggy, type ToolOutput, type Twiggy } from "./tools";
+import { connectTwiggy, type ToolOutput, type TurnRules, type Twiggy } from "./tools";
 
 const MAX_STEPS = 10;
 const HISTORY_MESSAGES = 12;
@@ -55,6 +57,11 @@ export function runTurn(input: TurnInput) {
       try {
         const cart = await viewCart(input.user);
         const decision = decide(input.history, input.text, cart.empty);
+        const rules: TurnRules = {
+          limit: decision.kind === "agent" ? decision.limit : null,
+          limitIsFirm: decision.kind === "agent" && decision.limitIsFirm,
+          stated: statedProfile(input.history, input.text),
+        };
 
         if (decision.kind === "reconfirm_amount") {
           askHighValue(writer, decision.confirm);
@@ -62,8 +69,16 @@ export function runTurn(input: TurnInput) {
           twiggy = await connectTwiggy(input.mcpUrl, input.token);
           if (decision.kind === "place") {
             placing = true;
-            await place(writer, twiggy, decision.confirm, stats);
-          } else await think(writer, twiggy, input, messages, decision, buildPrompt(input.user, cart, decision.limit), stats);
+            await place(writer, twiggy, decision.confirm, rules, stats);
+          } else if (decision.kind === "bill") {
+            const preview = await callAndShow(writer, twiggy, rules, stats, "preview_order", {});
+            if (isErrorOutput(preview)) say(writer, preview.error.message);
+            else showPreview(writer, preview);
+          } else {
+            const noted = newlyStated(input.user, input.history, input.text);
+            if (noted) writer.write({ type: "data-noted", data: noted });
+            await think(writer, twiggy, input, messages, decision, rules, buildPrompt(input.user, cart, rules, replyLanguage(messages.filter((m) => m.role === "user").map(textOf))), stats);
+          }
         }
       } catch (err) {
         console.error("Genie turn failed", err);
@@ -83,9 +98,9 @@ export function runTurn(input: TurnInput) {
 
 async function think(
   writer: Writer, twiggy: Twiggy, input: TurnInput, messages: GenieMessage[],
-  decision: { mustAsk: boolean; mayAsk: boolean; mayCancel: boolean; limit: number | null }, instructions: string, stats: TurnMetadata,
+  decision: { mustAsk: boolean; mayAsk: boolean; mayCancel: boolean }, rules: TurnRules, instructions: string, stats: TurnMetadata,
 ) {
-  const tools = await twiggy.toolsForModel(decision.limit);
+  const tools = await twiggy.toolsForModel(rules, decision.mustAsk, (out) => updatePanels(writer, out));
   const activeTools = Object.keys(tools).filter(
     (name) => (name !== "ask_user" || decision.mayAsk) && (name !== "cancel_order" || decision.mayCancel),
   );
@@ -130,10 +145,13 @@ async function think(
   const last = steps.at(-1);
   const preview = last?.toolResults.find((r) => r.toolName === "preview_order")?.output as ToolOutput | undefined;
   const asked = last?.toolCalls.find((c) => c.toolName === "ask_user")?.input as { question?: string; options?: string[] } | undefined;
-  if (preview && !isErrorOutput(preview)) showPreview(writer, preview);
-  else if (asked?.question) {
-    say(writer, asked.question + (asked.options?.length ? `\n${asked.options.map((o) => `• ${o}`).join("\n")}` : ""));
-    writer.write({ type: "data-asked", data: { question: asked.question } });
+  if (preview && !isErrorOutput(preview)) {
+    const note = (last?.toolCalls.find((c) => c.toolName === "preview_order")?.input as { note?: string } | undefined)?.note?.trim();
+    if (note) say(writer, note);
+    showPreview(writer, preview);
+  } else if (asked?.question) {
+    say(writer, asked.question);
+    writer.write({ type: "data-asked", data: { question: asked.question, options: asked.options ?? [] } });
   } else if (!last?.text.trim()) {
     say(writer, "I couldn't find a good match for that. Could you try a different dish, price or cuisine?");
   }
@@ -147,9 +165,10 @@ const previewReady: StopCondition<ToolSet> = ({ steps }) =>
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 function showPreview(writer: Writer, p: any) {
+  const overLimit = p.over_stated_limit ? ` That's above the ₹${p.over_stated_limit} you mentioned earlier.` : "";
   const items = p.items.map((i: any) => `${i.quantity} × ${i.name} (₹${i.line_total})`).join(", ");
-  const budget = p.over_budget ? ` That's over your usual ₹${p.budget} budget.` : "";
-  say(writer, `${items} from ${p.restaurant.name}.\nTotal ₹${p.total}, about ${p.eta_minutes} min, to ${p.address}.${budget}\n\nShall I place this order? Reply "yes" to confirm.`);
+  const budget = p.over_budget && !overLimit ? ` That's over your usual ₹${p.budget} budget.` : "";
+  say(writer, `${items} from ${p.restaurant.name}.\nTotal ₹${p.total}, about ${p.eta_minutes} min, to ${p.address}.${overLimit}${budget}\n\nShall I place this order? Reply "yes" to confirm.`);
   writer.write({
     type: "data-confirm",
     data: { confirmation_id: p.confirmation_id, total: p.total, stage: "order", requires_high_value_ack: p.requires_high_value_ack },
@@ -161,12 +180,13 @@ function askHighValue(writer: Writer, confirm: ConfirmRequest) {
   writer.write({ type: "data-confirm", data: { ...confirm, stage: "high_value" } });
 }
 
-async function place(writer: Writer, twiggy: Twiggy, confirm: ConfirmRequest, stats: TurnMetadata) {
-  const order: any = await callAndShow(writer, twiggy, stats, "place_order", {
+async function place(writer: Writer, twiggy: Twiggy, confirm: ConfirmRequest, rules: TurnRules, stats: TurnMetadata) {
+  const order: any = await callAndShow(writer, twiggy, rules, stats, "place_order", {
     confirmation_id: confirm.confirmation_id,
     high_value_ack: confirm.stage === "high_value", // true only after the second yes
   });
   if (!isErrorOutput(order)) {
+    updatePanels(writer, { cart: await twiggy.call("view_cart") });
     say(writer, `Order placed! 🎉 ${order.restaurant.name}, ₹${order.total}, arriving in about ${order.eta_minutes} min. Ask me "where's my order?" any time.`);
     return;
   }
@@ -176,7 +196,7 @@ async function place(writer: Writer, twiggy: Twiggy, confirm: ConfirmRequest, st
   }
   // Expired, or the cart changed in another tab: show the current truth and ask again.
   if (order.error.code === "CONFIRMATION_EXPIRED" || order.error.code === "CART_CHANGED") {
-    const fresh = await callAndShow(writer, twiggy, stats, "preview_order", {});
+    const fresh = await callAndShow(writer, twiggy, rules, stats, "preview_order", {});
     if (!isErrorOutput(fresh)) {
       say(writer, order.error.code === "CART_CHANGED" ? "Your cart changed since that preview, so here it is again." : "That preview expired, so here's a fresh one.");
       showPreview(writer, fresh);
@@ -189,13 +209,21 @@ async function place(writer: Writer, twiggy: Twiggy, confirm: ConfirmRequest, st
 }
 
 /** Call a tool from code and show it in the same visible trace as the model's calls. */
-async function callAndShow(writer: Writer, twiggy: Twiggy, stats: TurnMetadata, toolName: string, args: Record<string, unknown>) {
+async function callAndShow(writer: Writer, twiggy: Twiggy, rules: TurnRules, stats: TurnMetadata, toolName: string, args: Record<string, unknown>) {
   const toolCallId = generateId();
   writer.write({ type: "tool-input-available", toolCallId, toolName, input: args, dynamic: true });
   stats.tool_calls = (stats.tool_calls ?? 0) + 1;
-  const output = await twiggy.call(toolName, args);
+  const output = await twiggy.callWithRules(toolName, args, rules);
   writer.write({ type: "tool-output-available", toolCallId, output, dynamic: true });
+  updatePanels(writer, output);
   return output;
+}
+
+/** Any tool result that carries a cart or an order also refreshes the side panel. */
+function updatePanels(writer: Writer, out: ToolOutput) {
+  const cart = out.cart as CartView | undefined;
+  if (cart?.items) writer.write({ type: "data-cart", data: cart, transient: true });
+  if (typeof out.order_id === "string") writer.write({ type: "data-order", data: out as unknown as OrderView, transient: true });
 }
 
 function say(writer: Writer, text: string) {

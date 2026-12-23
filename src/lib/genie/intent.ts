@@ -2,6 +2,8 @@
 // matter (placing an order, asking a question, price limits), so they are plain code
 // with unit tests, not something we hope the LLM gets right. English + Hinglish.
 
+import { ALLERGEN_ALIASES, ALLERGENS, type Diet } from "../validation";
+
 const words = (text: string) =>
   text.toLowerCase().replace(/[’']/g, "").replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter(Boolean);
 
@@ -69,5 +71,62 @@ export function statedLimit(text: string): number | null | undefined {
   return n > 0 ? n : undefined;
 }
 
+/** "show me the final bill", "checkout": code can answer this without the LLM. */
+export const wantsBill = (text: string) =>
+  has(text, /^(please )?(show (me )?)?(the |my )?(final )?(bill|checkout|check out|review (my |the )?order)( please)?$/);
+
 /** Only a message that talks about cancelling unlocks the cancel_order tool. */
 export const wantsCancel = (text: string) => has(text, /\b(cancel\w*|radd|call off|dont want (the|my) order)\b/);
+
+// ---------- allergies and diet mentioned in chat ----------
+
+const allergenNames = new Map<string, string[]>([
+  ...ALLERGENS.map((a) => [a.replace("_", " "), [a]] as [string, string[]]),
+  ...Object.entries(ALLERGEN_ALIASES).map(([word, a]) => [word, [a]] as [string, string[]]),
+  ["nut", ["tree_nut", "peanut"]], // people say "nuts" for both, so avoid both
+  ["nuts", ["tree_nut", "peanut"]],
+]);
+const NAME = [...allergenNames.keys()].sort((a, b) => b.length - a.length).join("|"); // longest first: "tree nuts" before "nuts"
+const AVOID_BEFORE = new RegExp(
+  String.raw`(?:(?<!not )allergic to|allerg(?:y|ies)(?: to| is| are|:)?|intolerant to|\bno|without|avoid|bina|(?:dont|do not|cant|cannot) (?:eat|have|want))\s+(?:any\s+)?(?:(?:${NAME})(?:\s*(?:,|&|/|\band\b|\bor\b)\s*)+)*$`,
+);
+const AVOID_AFTER = /^(?:[\s-]*free\b|\s+(?:se\s+)?allerg|\s+intoleran|\s+(?:nahi|mat)\b)/;
+
+/** Allergens the message says to avoid: "allergic to soy", "no peanuts or eggs", "gluten free". */
+export function statedAllergens(text: string): string[] {
+  const t = text.toLowerCase().replace(/[’']/g, "");
+  const found = new Set<string>();
+  for (const m of t.matchAll(new RegExp(String.raw`\b(?:${NAME})\b`, "g"))) {
+    const before = t.slice(0, m.index);
+    const after = t.slice(m.index + m[0].length);
+    if (/\b(?:no|not)\s+$/.test(before) && /^\s+allerg/.test(after)) continue; // "no nut allergy here"
+    if (AVOID_BEFORE.test(before) || AVOID_AFTER.test(after)) allergenNames.get(m[0])!.forEach((a) => found.add(a));
+  }
+  return [...found];
+}
+
+/** "I'm vegetarian", "jain food". Other mentions ("veg biryani") are only a search word. */
+export function statedDiet(text: string): Diet | null {
+  const t = words(text).join(" ");
+  if (/\bjain\b/.test(t) && !/\bnot (a )?jain\b/.test(t)) return "jain";
+  const m = t.match(/\b(?:i am|im|we are|were) (?:a |an |pure |strictly )*(veg|vegetarian|eggetarian)\b/);
+  return m ? (m[1] === "eggetarian" ? "eggetarian" : "veg") : null;
+}
+
+// ---------- reply language ----------
+
+const HINGLISH = /\b(kuch|khana|khane|hai|hain|mujhe|chahiye|karo|kardo|kar do|dedo|do na|mangwao|manga|bhook|lagi|accha|acha|nahi|haan|ke andar|wala|wali|aur|bhai|yaar|kya|kaha|kahan|mera|jaldi|teekha)\b/;
+
+/**
+ * Small models drift into Hinglish for Indian food orders, so code picks the language.
+ * `texts` = the user's messages, newest last. A short one ("North Indian") keeps the previous language.
+ */
+export function replyLanguage(texts: string[]): string {
+  for (const text of [...texts].reverse()) {
+    if (/\p{Script=Devanagari}/u.test(text)) return "Hindi";
+    if (HINGLISH.test(words(text).join(" "))) return "Hinglish";
+    if (/[^\p{Script=Latin}\P{L}]/u.test(text)) return "the language the user writes in";
+    if (words(text).length > 3) return "English";
+  }
+  return "English";
+}

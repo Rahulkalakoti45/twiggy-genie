@@ -6,7 +6,8 @@ import { createGroq } from "@ai-sdk/groq";
 import type { LanguageModelV4 } from "@ai-sdk/provider";
 
 const DEFAULT_MODELS = "google:gemini-3.5-flash-lite,google:gemini-3.1-flash-lite,groq:openai/gpt-oss-120b";
-const START_TIMEOUT_MS = 15_000;
+const START_TIMEOUT_MS = 10_000;
+const MAX_WAIT_MS = 20_000;
 
 export class NoModelError extends Error {}
 
@@ -23,7 +24,8 @@ export function configuredModels(env = process.env): LanguageModelV4[] {
 
 /**
  * One model made of many. Falls through on any error or if a model doesn't start within
- * the timeout. Switching happens only before the first token: once text has reached the
+ * the timeout. If every model failed and one was only rate-limited, wait and go round once
+ * more: free limits are per minute, so a short wait beats an apology. Switching happens only before the first token: once text has reached the
  * user we don't restart the sentence with another model.
  */
 export function withFallback(models: LanguageModelV4[], onUse: (id: string) => void = () => {}, timeoutMs = START_TIMEOUT_MS): LanguageModelV4 {
@@ -31,7 +33,15 @@ export function withFallback(models: LanguageModelV4[], onUse: (id: string) => v
 
   async function attempt<T>(callerSignal: AbortSignal | undefined, call: (m: LanguageModelV4, signal: AbortSignal) => PromiseLike<T>): Promise<T> {
     let lastError: unknown;
-    for (const m of models) {
+    let wait: number | null = null;
+    for (const m of [...models, null, ...models]) {
+      if (m === null) { // end of the first round
+        if (wait === null) break;
+        console.warn(`Genie: every model failed, retrying in ${wait}ms`);
+        await new Promise((r) => setTimeout(r, wait!));
+        continue;
+      }
+      if (callerSignal?.aborted) throw callerSignal.reason;
       const timeout = new AbortController();
       const timer = setTimeout(() => timeout.abort(new Error(`${m.modelId} did not answer in ${timeoutMs}ms`)), timeoutMs);
       try {
@@ -41,6 +51,8 @@ export function withFallback(models: LanguageModelV4[], onUse: (id: string) => v
       } catch (err) {
         if (callerSignal?.aborted) throw err; // the user left; don't try the next model
         lastError = err;
+        const retryAfter = rateLimitWait(err);
+        if (retryAfter !== null) wait = Math.min(wait ?? MAX_WAIT_MS, retryAfter);
         console.warn(`Genie: ${m.modelId} failed, trying next.`, err instanceof Error ? err.message.slice(0, 200) : err);
       } finally {
         clearTimeout(timer);
@@ -60,6 +72,15 @@ export function withFallback(models: LanguageModelV4[], onUse: (id: string) => v
       return { ...result, stream: await startedStream(result.stream) };
     }),
   };
+}
+
+/** Milliseconds to wait if this is a rate-limit error, else null. */
+export function rateLimitWait(err: unknown): number | null {
+  const { message = "", statusCode } = (err ?? {}) as { message?: string; statusCode?: number };
+  if (statusCode !== 429 && !/\b429\b|quota|rate limit/i.test(message)) return null;
+  const said = message.match(/(?:retry|try again) in ([\d.]+)\s*(ms|s)/i);
+  if (!said) return 8_000;
+  return Math.min(Math.ceil(Number(said[1]) * (said[2].toLowerCase() === "ms" ? 1 : 1000)) + 250, MAX_WAIT_MS);
 }
 
 type Stream = Awaited<ReturnType<LanguageModelV4["doStream"]>>["stream"];

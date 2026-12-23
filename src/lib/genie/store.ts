@@ -11,6 +11,15 @@ export async function loadConversation(user: User, id: string): Promise<GenieMes
   return rows[0]?.messages ?? null;
 }
 
+/** Shown when the user opens the page again. */
+export async function latestConversation(user: User): Promise<{ id: string; messages: GenieMessage[] } | null> {
+  const rows = await query<{ id: string; messages: GenieMessage[] }>(
+    "SELECT id, messages FROM conversations WHERE user_id = $1 ORDER BY updated_at DESC LIMIT 1",
+    [user.id],
+  );
+  return rows[0] ?? null;
+}
+
 export async function createConversation(user: User): Promise<string> {
   const rows = await query<{ id: string }>("INSERT INTO conversations (user_id) VALUES ($1) RETURNING id", [user.id]);
   return rows[0].id;
