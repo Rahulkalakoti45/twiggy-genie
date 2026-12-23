@@ -82,7 +82,7 @@ export function ConnectDialog({ onClose }: { onClose: () => void }) {
   return (
     <Dialog title="Use your own AI" onClose={onClose}>
       <div className="space-y-4">
-        <p>Twiggy works in Cursor, Claude Desktop and any other MCP client. It uses your account, so your diet and allergies apply there too.</p>
+        <p>Connect Cursor, or any other MCP client that can send an access token. It uses your account, so your diet and allergies apply there too.</p>
         {config ? (
           <>
             <pre className="overflow-x-auto rounded-lg bg-ink p-4 font-mono text-xs leading-relaxed text-white">{config}</pre>

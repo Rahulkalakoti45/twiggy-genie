@@ -204,3 +204,12 @@ reported a hydration mismatch. Now each render makes its own.
 **Dish cards don't use the AI.** Choosing one is a normal cart call followed by "Show me the final bill", which
 code answers. It takes well under a second and uses no free-tier quota. The order still needs a yes. Cards are
 hidden when the cart has several dishes, because "instead" would be unclear.
+
+**The opening page is already the product.** You type a craving before choosing a guest profile. The plate reacts
+from a small word list (only a picture, no AI and no search), and the text is kept in `sessionStorage` until the
+chat loads and sends it as the first message. It is sent from a timer because `useChat` cancels its request on
+unmount, and React's development mode mounts twice, which silently cancelled the first message.
+
+**Movement marks real events only.** The dish flies when it is chosen, the scooter rides for the real delivery time,
+petals fall when an order is placed or delivered. These animations, except the scooter, are off for people who
+ask their device for less motion; the scooter stays because it shows progress.

@@ -3,6 +3,7 @@
 import type { GenieData, GenieMessage } from "@/lib/genie/gate";
 import { rupees } from "./api";
 import { DishArt } from "./dish-art";
+import { flyToPlate } from "./moments";
 import { allergenLabel, DIET_LABEL } from "./profile-fields";
 import { VegMark } from "./side-panel";
 import type { Diet } from "@/lib/validation";
@@ -14,21 +15,21 @@ export type MessageActions = {
   send: (text: string) => void;
   edit: () => void;
   saveNoted: (noted: GenieData["noted"]) => void;
-  /** True if the saved profile already covers this. */
   /** Put this dish on the plate instead of what is there. */
   choose: (dishId: string) => void;
   cartCount: number;
+  /** True if the saved profile already covers this. */
   isSaved: (noted: GenieData["noted"]) => boolean;
 };
 
 /** `live` = this is the last message and Genie is waiting for the user, so its buttons work. */
 export function Message({ message, live, actions }: { message: GenieMessage; live: boolean; actions: MessageActions }) {
   if (message.role === "user") {
-    return <p className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-sm bg-leaf px-4 py-2.5 whitespace-pre-wrap text-white">{message.parts.map((p) => (p.type === "text" ? p.text : "")).join("")}</p>;
+    return <p className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-sm bg-white/15 px-4 py-2.5 whitespace-pre-wrap ">{message.parts.map((p) => (p.type === "text" ? p.text : "")).join("")}</p>;
   }
   const { metadata: m } = message;
   return (
-    <div className="max-w-[95%] space-y-2.5">
+    <div className="space-y-2.5 sm:max-w-[95%]">
       {message.parts.map((part, i) => {
         // The drawn bill replaces the plain-text bill that the server writes for API users.
         const next = message.parts[i + 1];
@@ -36,11 +37,12 @@ export function Message({ message, live, actions }: { message: GenieMessage; liv
           const bill = lastOutput(message, "preview_order");
           if (bill) return <Bill key={i} bill={bill} />;
         }
+        if (part.type === "text" && lastOutput(message, "place_order")) return <p key={i} className="rise font-display text-3xl leading-tight font-bold text-balance">{part.text}</p>;
         return <PartView key={i} part={part} live={live} actions={actions} />;
       })}
       {live && <OtherDishes message={message} actions={actions} />}
       {m?.latency_ms !== undefined && (
-        <p className="text-xs text-muted">
+        <p className="text-xs text-white/70">
           {(m.latency_ms / 1000).toFixed(1)} s, {m.tool_calls} tool {m.tool_calls === 1 ? "call" : "calls"}, {m.model ?? "no AI model used"}
         </p>
       )}
@@ -84,10 +86,10 @@ function Noted({ noted, actions }: { noted: GenieData["noted"]; actions: Message
     noted.diet ? `only ${DIET_LABEL[noted.diet as Diet].toLowerCase()} food` : "",
   ].filter(Boolean).join(", ");
   return (
-    <p className="w-fit rounded-lg bg-mint px-3 py-2 text-sm">
+    <p className="w-fit rounded-lg bg-white/15 px-3 py-2 text-sm">
       <strong className="font-semibold">For this chat: {what}.</strong>{" "}
       {actions.isSaved(noted) ? "Saved to your profile." : (
-        <button onClick={() => actions.saveNoted(noted)} className="font-semibold text-leaf underline underline-offset-2">Always do this</button>
+        <button onClick={() => actions.saveNoted(noted)} className="font-semibold text-marigold underline underline-offset-2">Always do this</button>
       )}
     </p>
   );
@@ -100,9 +102,9 @@ function lastOutput(message: GenieMessage, tool: string): any {
   return part && (part as Extract<ToolPart, { state: "output-available" }>).output;
 }
 
-function Bill({ bill }: { bill: any }) {
+export function Bill({ bill }: { bill: any }) {
   return (
-    <section aria-label="Your bill" className="bill rise max-w-md bg-card px-5 pt-5">
+    <section aria-label="Your bill" className="bill rise max-w-md bg-card px-5 pt-5 text-ink">
       <div className="flex items-baseline justify-between gap-4">
         <h3 className="font-display text-2xl font-bold">{bill.restaurant.name}</h3>
         <p className="shrink-0 font-semibold">{bill.eta_minutes} min</p>
@@ -130,10 +132,14 @@ function Bill({ bill }: { bill: any }) {
 /** What else the search found. Choosing one is a plain API call plus a new bill, so it needs no AI. */
 function OtherDishes({ message, actions }: { message: GenieMessage; actions: MessageActions }) {
   const found = lastOutput(message, "search_restaurants");
-  const picked = new Set<string>((lastOutput(message, "preview_order")?.items ?? []).map((i: any) => i.dish_id));
+  const billed: any[] = lastOutput(message, "preview_order")?.items ?? [];
+  const picked = new Set<string>(billed.map((i) => i.dish_id));
+  // After a dosa, show other dosas first: dishes that share a word with what is on the bill.
+  const words = billed.flatMap((i) => i.name.replace(/\(.*/, "").toLowerCase().match(/\p{L}{4,}/gu) ?? []);
+  const alike = (d: any) => words.filter((w) => d.name.toLowerCase().includes(w)).length;
   // One dish per restaurant first, so the row isn't four sizes of the same thing.
   const dishes = [0, 1].flatMap((n) => (found?.restaurants ?? []).flatMap((r: any) => (r.top_dishes[n] ? [{ ...r.top_dishes[n], restaurant: r.name }] : [])))
-    .filter((d: any) => !picked.has(d.id)).slice(0, 8);
+    .filter((d: any) => !picked.has(d.id)).sort((a: any, b: any) => alike(b) - alike(a)).slice(0, 8);
   if (!dishes.length || actions.cartCount > 1) return null; // with several dishes on the plate, "instead" is unclear
   return (
     <section aria-label="Other dishes" className="pt-3">
@@ -141,7 +147,7 @@ function OtherDishes({ message, actions }: { message: GenieMessage; actions: Mes
       <ul className="-mx-4 flex snap-x scroll-px-4 gap-2.5 sm:scroll-px-0 overflow-x-auto px-4 pb-3 sm:mx-0 sm:px-0">
         {dishes.map((d: any, i: number) => (
           <li key={d.id} className="rise w-40 shrink-0 snap-start" style={{ animationDelay: `${i * 45}ms` }}>
-            <button onClick={() => actions.choose(d.id)} className="group flex h-full w-full flex-col rounded-xl bg-card p-3 text-left transition-colors hover:bg-marigold">
+            <button onClick={(e) => { flyToPlate(e.currentTarget.querySelector("svg")); actions.choose(d.id); }} className="group flex h-full w-full flex-col rounded-2xl bg-card p-3 text-left text-ink transition-colors hover:bg-marigold">
               <DishArt name={d.name} className="mx-auto w-28 transition-transform duration-300 group-hover:rotate-12" />
               <span className="mt-2 flex gap-1.5 leading-tight font-semibold"><VegMark type={d.veg_type} />{d.name}</span>
               <span className="mt-1 text-sm text-muted group-hover:text-ink">{d.restaurant}</span>
@@ -203,8 +209,8 @@ function ToolCall({ part }: { part: ToolPart }) {
   const input = (part.input ?? {}) as any;
   return (
     <details className="group w-fit max-w-full text-sm">
-      <summary className="flex cursor-pointer list-none items-baseline gap-2 rounded text-muted hover:text-ink [&::-webkit-details-marker]:hidden">
-        <span aria-hidden className={`size-2 shrink-0 self-center rounded-full ${failure ? "bg-chilli" : running ? "animate-pulse bg-marigold" : "bg-leaf"}`} />
+      <summary className="flex cursor-pointer list-none items-baseline gap-2 rounded text-white/80 hover:text-white [&::-webkit-details-marker]:hidden">
+        <span aria-hidden className={`size-2 shrink-0 self-center rounded-full ${failure ? "bg-chilli" : running ? "animate-pulse bg-marigold" : "bg-mint"}`} />
         <span>{failure ? stopped : describe(part.toolName, input, output)}</span>
         <code className="hidden shrink-0 font-mono text-xs opacity-70 sm:inline">{part.toolName}</code>
       </summary>

@@ -258,7 +258,7 @@ export function Thali({ dishes, className = "" }: { dishes: { key: string; name:
   const shown = dishes.slice(0, 6);
   const places = PLACES[Math.max(shown.length, 1) - 1];
   return (
-    <div aria-hidden className={`relative aspect-square ${className}`}>
+    <div aria-hidden data-plate className={`relative aspect-square ${className}`}>
       <svg viewBox="0 0 200 200" className="absolute inset-0 size-full">
         <defs>
           <linearGradient id={`${id}r`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#fff" /><stop offset=".45" stopColor="#aeb9b4" /><stop offset="1" stopColor="#f3f6f4" /></linearGradient>

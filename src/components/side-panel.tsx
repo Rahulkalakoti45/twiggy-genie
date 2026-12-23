@@ -32,11 +32,11 @@ export function CartPanel({ cart, busy, onCart, onCheckout }: { cart: CartView; 
       <Thali dishes={cart.items.map((i) => ({ key: i.dish_id, name: i.name, quantity: i.quantity }))} className="mx-auto w-full max-w-xs" />
       {cart.empty ? (
         <div className="mt-4 text-center text-white">
-          <h2 className="font-display text-2xl font-bold">Your thali is empty</h2>
-          <p className="text-white/80">Ask Genie for a dish and it lands here.</p>
+          <h2 className="font-display text-4xl leading-none font-bold">Your thali is empty</h2>
+          <p className="mt-2 text-white/80">Ask Genie for a dish and it lands here.</p>
         </div>
       ) : (
-        <div className="bill mt-5 bg-card px-5 pt-5">
+        <div className="bill mt-5 bg-card px-5 pt-5 text-ink">
           <h2 className="font-display text-xl font-bold">{cart.restaurant?.name}</h2>
           <p className="text-sm text-muted">Arrives in about {cart.eta_minutes} min</p>
           <ul className="mt-4 space-y-3">
@@ -109,7 +109,7 @@ export function OrderPanel({ order, showPlate, onOrder }: { order: OrderView; sh
   return (
     <section aria-label="Latest order">
       {showPlate && <Thali dishes={order.items.map((i) => ({ key: i.dish_id, name: i.name, quantity: i.quantity }))} className="mx-auto mb-5 w-full max-w-64" />}
-      <div className="rounded-xl bg-[#0a3728] p-5 text-white">
+      <div className="rounded-2xl bg-leaf p-5 text-white">
       <h2 className="font-display text-xl font-bold">{order.restaurant.name}</h2>
       <p className="text-sm text-white/80">{order.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")}, {rupees(order.total)}</p>
       {order.status !== "CANCELLED" && <Ride order={order} />}

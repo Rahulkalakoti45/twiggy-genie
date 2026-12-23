@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { textOf, type GenieMessage } from "@/lib/genie/gate";
 import { readableError } from "./api";
 import { DishArt } from "./dish-art";
+import { Cooking } from "./moments";
 import { Message, type MessageActions } from "./message";
 
 const IDEAS = [
@@ -53,6 +54,17 @@ export function Chat({ conversation, outboxRef, onBusy, onData, actions }: Props
     void sendMessage({ text: text.trim() });
   }
 
+  // Something typed on the opening page becomes the first message. The timer matters: useChat cancels
+  // its request when unmounted, and React's development mode mounts everything twice.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const craving = sessionStorage.getItem("craving");
+      if (!craving) return;
+      sessionStorage.removeItem("craving");
+      void sendMessage({ text: craving });
+    });
+    return () => clearTimeout(timer);
+  }, [sendMessage]);
   useEffect(() => { onBusy(busy); }, [busy, onBusy]);
   useEffect(() => { outboxRef.current = send; });
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [messages, status]);
@@ -61,14 +73,14 @@ export function Chat({ conversation, outboxRef, onBusy, onData, actions }: Props
   return (
     <section aria-label="Chat with Genie" className="flex min-h-0 flex-1 flex-col">
       <div className="min-h-0 flex-1 overflow-y-auto px-4 sm:px-8">
-        <div className="mx-auto max-w-2xl space-y-6 py-6" role="log">
+        <div className={`mx-auto flex min-h-full max-w-2xl flex-col gap-6 py-6 ${messages.length ? "" : "justify-center"}`} role="log">
           {!messages.length && (
-            <div className="space-y-7 pt-[5vh]">
-              <h1 className="font-display text-5xl leading-none font-extrabold tracking-[-0.03em] text-balance sm:text-6xl">What do you feel like eating?</h1>
+            <div className="space-y-8">
+              <h1 className="font-display text-6xl leading-[0.88] font-extrabold tracking-[-0.03em] text-balance sm:text-8xl">What do you feel like eating?</h1>
               <div className="grid gap-2.5 sm:grid-cols-2">
                 {IDEAS.map(({ text, dish }, i) => (
                   <button key={text} onClick={() => send(text)} style={{ animationDelay: `${i * 60}ms` }}
-                    className="rise group flex items-center gap-3 rounded-xl bg-card p-3 pr-4 text-left text-lg leading-snug font-semibold transition-colors hover:bg-marigold">
+                    className="rise group flex items-center gap-3 rounded-2xl bg-card p-3 pr-4 text-left text-lg text-ink leading-snug font-semibold transition-colors hover:bg-marigold">
                     <DishArt name={dish} className="size-18 shrink-0 transition-transform duration-300 group-hover:rotate-12" />
                     {text}
                   </button>
@@ -80,8 +92,8 @@ export function Chat({ conversation, outboxRef, onBusy, onData, actions }: Props
             <Message key={m.id} message={m} live={!busy && i === messages.length - 1}
               actions={{ ...actions, send, edit: () => input.current?.focus() }} />
           ))}
-          {waiting && <p className="thinking text-2xl leading-none text-leaf" aria-label="Genie is thinking"><span>•</span><span>•</span><span>•</span></p>}
-          {error && <p role="alert" className="font-medium text-chilli">{error.message}</p>}
+          {waiting && <Cooking />}
+          {error && <p role="alert" className="w-fit rounded-lg bg-paper px-3 py-2 font-medium text-chilli">{error.message}</p>}
           <div ref={end} className="scroll-mb-6" />
         </div>
       </div>
@@ -89,8 +101,8 @@ export function Chat({ conversation, outboxRef, onBusy, onData, actions }: Props
         <textarea ref={input} value={draft} rows={1} maxLength={1000} aria-label="Message Genie" placeholder="English, Hindi or Hinglish"
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(draft); } }}
-          className="field field-sizing-content max-h-40 min-h-14 resize-none rounded-xl border-2 py-3.5 text-lg" />
-        <button disabled={busy || !draft.trim()} className="btn btn-main h-14 rounded-xl px-6 text-lg">Send</button>
+          className="field field-sizing-content max-h-40 min-h-14 resize-none rounded-2xl border-0 py-3.5 text-lg" />
+        <button disabled={busy || !draft.trim()} className="btn btn-main h-14 rounded-2xl px-6 text-lg">Send</button>
       </form>
     </section>
   );

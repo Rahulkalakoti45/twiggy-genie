@@ -196,7 +196,7 @@ async function place(writer: Writer, twiggy: Twiggy, confirm: ConfirmRequest, ru
   });
   if (!isErrorOutput(order)) {
     updatePanels(writer, { cart: await twiggy.call("view_cart") });
-    say(writer, `Order placed! 🎉 ${order.restaurant.name}, ₹${order.total}, arriving in about ${order.eta_minutes} min. Ask me "where's my order?" any time.`);
+    say(writer, `Order placed. ${order.restaurant.name}, ₹${order.total}, arriving in about ${order.eta_minutes} min. Ask me "where's my order?" any time.`);
     return;
   }
   if (order.error.code === "CONFIRMATION_USED") {
