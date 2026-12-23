@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useCallback, useRef, useState } from "react";
 import type { CartView, GenieData, GenieMessage, OrderView } from "@/lib/genie/gate";
 import { api, errorText, rupees, type PublicUser } from "./api";
@@ -14,10 +15,15 @@ type Props = {
   cart: CartView;
   order: OrderView | null;
   conversation: { id: string; messages: GenieMessage[] } | null;
+  /** What this user can order in their city. */
+  cuisines: string[];
 };
 
 export function GenieApp(initial: Props) {
+  const router = useRouter();
   const [user, setUser] = useState(initial.user);
+  // A new city or diet changes what is on offer, so the server works out `cuisines` again.
+  const saveUser = (u: PublicUser) => { setUser(u); router.refresh(); };
   const [cart, setCart] = useState(initial.cart);
   const [order, setOrder] = useState(initial.order);
   const [chat, setChat] = useState({ key: 0, conversation: initial.conversation });
@@ -38,7 +44,7 @@ export function GenieApp(initial: Props) {
     const saved = await api<{ user: PublicUser }>("/api/me", "PATCH", {
       allergens: [...new Set([...user.allergens, ...n.allergens])], ...(n.diet && { diet: n.diet }),
     }).catch(() => null);
-    if (saved) setUser(saved.user);
+    if (saved) saveUser(saved.user);
     else setDialog("profile"); // couldn't save in one click: let them do it by hand
   }
 
@@ -80,7 +86,7 @@ export function GenieApp(initial: Props) {
       {notice && <p role="alert" className="px-4 pb-2 font-semibold text-marigold sm:px-6">{notice} <button onClick={() => setNotice("")} className="underline">Dismiss</button></p>}
       <main className="flex min-h-0 flex-1">
         <div className={`min-w-0 flex-1 flex-col ${panelOpen ? "hidden lg:flex" : "flex"}`}>
-          <Chat key={chat.key} conversation={chat.conversation} outboxRef={outboxRef} onBusy={setBusy} onData={onData} actions={{ saveNoted, isSaved, choose, cartCount: cart.items.length }} />
+          <Chat key={chat.key} cuisines={initial.cuisines} conversation={chat.conversation} outboxRef={outboxRef} onBusy={setBusy} onData={onData} actions={{ saveNoted, isSaved, choose, cartCount: cart.items.length }} />
         </div>
         <aside className={`w-full space-y-6 overflow-x-hidden overflow-y-auto bg-deep p-5 lg:block lg:w-96 lg:rounded-tl-3xl lg:p-6 ${panelOpen ? "block" : "hidden"}`}>
           {/* While food is on its way and the cart is empty, the plate shows that order. */}
@@ -90,7 +96,7 @@ export function GenieApp(initial: Props) {
         </aside>
       </main>
       {moment && moment !== momentOf(initial.order) && <Petals key={moment} />}
-      {dialog === "profile" && <ProfileDialog user={user} onSaved={setUser} onClose={() => setDialog(null)} />}
+      {dialog === "profile" && <ProfileDialog user={user} onSaved={saveUser} onClose={() => setDialog(null)} />}
       {dialog === "connect" && <ConnectDialog onClose={() => setDialog(null)} />}
     </div>
   );

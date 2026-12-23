@@ -11,6 +11,7 @@ import {
 } from "ai";
 import type { User } from "../auth";
 import { viewCart } from "../commerce/cart";
+import { cuisinesFor } from "../commerce/catalog";
 import { HIGH_VALUE_THRESHOLD } from "../commerce/guardrails";
 import { decide, isErrorOutput, newlyStated, statedProfile, textOf, type CartView, type ConfirmRequest, type GenieMessage, type OrderView, type TurnMetadata } from "./gate";
 import { replyLanguage } from "./intent";
@@ -22,7 +23,7 @@ const HISTORY_MESSAGES = 12;
 const UNSURE = "I lost the connection while placing that order, so I'm not sure it went through. Ask me \"where's my order?\" before trying again.";
 const BUSY = "Sorry, I'm having trouble thinking right now. Nothing was ordered. Please try again in a minute.";
 
-const STANDARD_QUESTION = { question: "What are you in the mood for?", options: ["Something spicy", "Something light", "Biryani", "Desserts"] };
+const standardQuestion = (cuisines: string[]) => ({ question: "What are you in the mood for?", options: ["Something spicy", "Something light", ...cuisines.slice(0, 2)] });
 
 type Writer = UIMessageStreamWriter<GenieMessage>;
 
@@ -79,12 +80,16 @@ export function runTurn(input: TurnInput) {
           } else {
             const noted = newlyStated(input.user, input.history, input.text);
             if (noted) writer.write({ type: "data-noted", data: noted });
-            const turn = think(writer, twiggy, input, messages, decision, rules, buildPrompt(input.user, cart, rules, replyLanguage(messages.filter((m) => m.role === "user").map(textOf)), decision), stats);
+            const onOffer = await cuisinesFor(input.user, rules.stated);
+            const cuisines = onOffer.offers.map((o) => o.cuisine);
+            const language = replyLanguage(messages.filter((m) => m.role === "user").map(textOf));
+            const turn = think(writer, twiggy, input, messages, decision, rules, cuisines, buildPrompt(input.user, cart, rules, language, decision, onOffer), stats);
             // We already know a question is needed, so a failing model doesn't have to stop us.
             await (decision.mustAsk ? turn.catch((err) => {
               console.warn("Genie: the model couldn't ask, using the standard question", err);
-              say(writer, STANDARD_QUESTION.question);
-              writer.write({ type: "data-asked", data: STANDARD_QUESTION });
+              const standard = standardQuestion(cuisines);
+              say(writer, standard.question);
+              writer.write({ type: "data-asked", data: standard });
             }) : turn);
           }
         }
@@ -106,9 +111,9 @@ export function runTurn(input: TurnInput) {
 
 async function think(
   writer: Writer, twiggy: Twiggy, input: TurnInput, messages: GenieMessage[],
-  decision: { mustAsk: boolean; mayAsk: boolean; mayCancel: boolean }, rules: TurnRules, instructions: string, stats: TurnMetadata,
+  decision: { mustAsk: boolean; mayAsk: boolean; mayCancel: boolean }, rules: TurnRules, cuisines: string[], instructions: string, stats: TurnMetadata,
 ) {
-  const tools = await twiggy.toolsForModel(rules, decision.mustAsk, (out) => updatePanels(writer, out));
+  const tools = await twiggy.toolsForModel(rules, decision.mustAsk, cuisines, (out) => updatePanels(writer, out));
   const activeTools = Object.keys(tools).filter(
     (name) => (name !== "ask_user" || decision.mayAsk) && (name !== "cancel_order" || decision.mayCancel),
   );

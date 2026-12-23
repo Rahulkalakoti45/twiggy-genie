@@ -213,9 +213,11 @@ test("the prompt only mentions ask_user when the turn has it", () => {
   const u = { diet: "veg", allergens: [], city: "Pune", default_budget: 500 } as unknown as Parameters<typeof buildPrompt>[0];
   const cart = { empty: true } as Parameters<typeof buildPrompt>[1];
   const rules = { limit: null, limitIsFirm: true, stated: { diet: "nonveg" as const, allergens: [] } };
-  const prompt = (mustAsk: boolean, mayAsk: boolean) => buildPrompt(u, cart, rules, "English", { mustAsk, mayAsk });
+  const prompt = (mustAsk: boolean, mayAsk: boolean) => buildPrompt(u, cart, rules, "English", { mustAsk, mayAsk }, { offers: [{ cuisine: "Chinese", from: 184 }], notSold: ["Biryani"] });
   assert.match(prompt(true, true), /only tool is ask_user/);
   assert.doesNotMatch(prompt(true, true), /ACT when/);
   assert.match(prompt(false, true), /ASK with ask_user/);
   assert.doesNotMatch(prompt(false, false), /ask_user/);
+  assert.match(prompt(false, true), /ON OFFER in Pune .*Chinese from ₹184/);
+  assert.match(prompt(false, false), /NOT SOLD in Pune today: Biryani/);
 });

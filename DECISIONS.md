@@ -213,3 +213,11 @@ unmount, and React's development mode mounts twice, which silently cancelled the
 **Movement marks real events only.** The dish flies when it is chosen, the scooter rides for the real delivery time,
 petals fall when an order is placed or delivered. These animations, except the scooter, are off for people who
 ask their device for less motion; the scooter stays because it shows progress.
+
+**Found by using the live site: our own suggestion led nowhere.** The "Biryani for two" card was shown in Bengaluru,
+where the dataset has no biryani. Genie searched four times, then put an ₹818 paneer dish in the cart for someone
+with a ₹500 budget. Three changes: (1) `cuisinesFor` works out from the real menus what this user can order, and the
+cards, the opening question and the prompt all use that list. (2) The prompt also says what nobody in the city sells,
+so Genie says so and offers choices instead of picking a replacement. (3) The usual budget is now split over the
+portions when searching. It is still not a hard limit: naming a dearer dish works, and the bill shows a warning.
+Also, "Biryani Express 31" sells only desserts, so a search that matches nothing but a shop's name now says that.

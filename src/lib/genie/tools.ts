@@ -7,11 +7,8 @@ import { checkDish, type DishFacts, type Profile } from "../commerce/guardrails"
 
 /** What the user asked for in this chat. Enforced here, in code, on every tool call. */
 export type TurnRules = { limit: number | null; limitIsFirm: boolean; stated: Profile };
-/** The only answers offered when the user gave nothing to go on: things Twiggy really has. */
-const STARTERS = [
-  "South Indian", "North Indian", "Biryani", "Chinese", "Street Food", "Seafood", "Healthy", "Desserts",
-  "Something spicy", "Something light", "Under ₹200", "Ready in 30 minutes",
-] as const;
+/** Answers offered when the user gave nothing to go on, next to the cuisines their city really has. */
+const STARTERS = ["Something spicy", "Something light", "Under ₹200", "Ready in 30 minutes"];
 
 type CallResult = { isError?: boolean; structuredContent?: unknown; content?: { type: string; text?: string }[] };
 export type ToolOutput = Record<string, unknown>;
@@ -67,7 +64,7 @@ export async function connectTwiggy(mcpUrl: string, token: string) {
   }
 
   /** The model's toolbox. `onOutput` lets the UI's cart and order panels update live. */
-  async function toolsForModel(rules: TurnRules, mustAsk: boolean, onOutput: (out: ToolOutput) => void = () => {}): Promise<ToolSet> {
+  async function toolsForModel(rules: TurnRules, mustAsk: boolean, cuisines: string[], onOutput: (out: ToolOutput) => void = () => {}): Promise<ToolSet> {
     const { tools } = await client.listTools();
     const set: ToolSet = {};
     for (const t of tools) {
@@ -89,8 +86,8 @@ export async function connectTwiggy(mcpUrl: string, token: string) {
       description: "Ask the user ONE short clarifying question, only when you can't pick a sensible dish without the answer. Ends your turn.",
       inputSchema: z.object({
         question: z.string().min(1).max(300).describe("One short question"),
-        options: z.array(mustAsk ? z.enum(STARTERS) : z.string().max(60)).max(4).default([])
-          .describe("2 to 4 quick answers. Only cuisines Twiggy has, or dishes and restaurants a tool returned"),
+        options: z.array(mustAsk ? z.enum([...cuisines, ...STARTERS]) : z.string().max(60)).max(4).default([])
+          .describe("2 to 4 quick answers. Only cuisines ON OFFER, or dishes and restaurants a tool returned"),
       }),
       execute: async () => ({ asked: true }),
     });

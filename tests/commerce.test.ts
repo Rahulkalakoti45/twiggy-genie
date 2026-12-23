@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { distanceKm, etaMinutes, travelMinutes } from "../src/lib/commerce/eta";
 import { checkDish, dietAllows } from "../src/lib/commerce/guardrails";
-import { availableCuisines, filterCatalogue, noMatchHint, searchSchema, tasteToFilters, type Dish, type Restaurant } from "../src/lib/commerce/catalog";
+import { cheapestByCuisine, filterCatalogue, listCuisines, nameOnlyHint, noMatchHint, searchSchema, tasteToFilters, type Dish, type Restaurant } from "../src/lib/commerce/catalog";
 import { statusAt } from "../src/lib/commerce/simulator";
 import { CITIES } from "../src/lib/cities";
 
@@ -136,8 +136,20 @@ test("a restaurant that doesn't exist gets a clear hint, not a silent substitute
 test("an empty search says what this user can order instead", () => {
   const mumbai = allRestaurants.filter((r) => r.city === "Mumbai");
   const jain = filterCatalogue(mumbai, allDishes, { diet: "jain", allergens: [] }, CITIES.Mumbai, searchSchema.parse({ limit: 20 }));
-  const list = availableCuisines(jain.restaurants);
+  const list = listCuisines(cheapestByCuisine(jain.restaurants));
   assert.match(list, /South Indian from ₹184/);
   assert.doesNotMatch(list, /Desserts/);
   assert.match(noMatchHint(mumbai, "dessert", list), /South Indian from ₹184/);
+});
+
+test("a cuisine is on offer only where the city really has it, whatever restaurants are called", () => {
+  const offered = (city: "Bengaluru" | "Chennai") => {
+    const local = allRestaurants.filter((r) => r.city === city);
+    return cheapestByCuisine(filterCatalogue(local, allDishes, { diet: "veg", allergens: ["peanut"] }, CITIES[city], searchSchema.parse({ limit: 20 })).restaurants).map((o) => o.cuisine);
+  };
+  assert.ok(allRestaurants.some((r) => r.city === "Bengaluru" && r.name.startsWith("Biryani Express")), "it only sells desserts");
+  assert.ok(!offered("Bengaluru").includes("Biryani") && offered("Bengaluru").includes("Desserts"));
+  assert.match(nameOnlyHint(search({ diet: "veg", allergens: [] }, { query: "biryani" }).restaurants, "biryani") ?? "", /matched only the restaurant's name/);
+  assert.equal(nameOnlyHint(search({ diet: "veg", allergens: [] }, { query: "paneer" }).restaurants, "paneer"), null);
+  assert.ok(offered("Chennai").includes("Biryani") && !offered("Chennai").includes("Desserts"));
 });

@@ -1,9 +1,10 @@
 import type { User } from "../auth";
+import { listCuisines, type OnOffer } from "../commerce/catalog";
 import type { CartView } from "./gate";
 import type { TurnRules } from "./tools";
 
 /** Rebuilt every turn, so the model always sees the real cart and not its memory of it. */
-export function buildPrompt(user: User, cart: CartView, { limit, limitIsFirm, stated }: TurnRules, language: string, { mustAsk, mayAsk }: { mustAsk: boolean; mayAsk: boolean }, now = new Date()): string {
+export function buildPrompt(user: User, cart: CartView, { limit, limitIsFirm, stated }: TurnRules, language: string, { mustAsk, mayAsk }: { mustAsk: boolean; mayAsk: boolean }, { offers, notSold }: OnOffer, now = new Date()): string {
   const time = now.toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit" });
   const cartText = cart.empty
     ? "empty"
@@ -13,21 +14,24 @@ export function buildPrompt(user: User, cart: CartView, { limit, limitIsFirm, st
 
   // Only mention the tools this turn really has: Groq rejects a call to any other tool.
   const act = `ACT when the message has anything to go on: a dish, cuisine, restaurant, taste, price, time or meal. Don't ask permission to search. Pick the best match yourself, add it to the cart, call preview_order, and mention what you chose.`;
-  const ask = `ASK with ask_user only when you truly can't choose, and only one question. Twiggy has only these cuisines: South Indian, North Indian, Biryani, Chinese, Street Food, Seafood, Healthy, Desserts. Never offer others.`;
+  const ask = `ASK with ask_user only when you truly can't choose, and only one question. Only offer cuisines from ON OFFER.
+If they want food that is NOT SOLD, don't search for it: call ask_user at once, say it isn't available in ${user.city}, and offer two or three cuisines from ON OFFER.`;
   const askOrAct = mustAsk
     ? "THIS TURN: the message gives you nothing to search for. Your only tool is ask_user. Call it now with one short question."
-    : mayAsk ? `${act}\n${ask}` : `${act}\nYou just asked a question, so don't ask another. Act on the answer.`;
+    : mayAsk ? `${act}\n${ask}` : `${act}\nYou just asked a question, so don't ask another. Act on the answer. If they want food that is NOT SOLD, pick the closest thing ON OFFER and say so in the note.`;
 
   return `You are Genie, a warm, brief food-ordering assistant for Twiggy. Write everything the user sees, including notes and questions, in ${language}, in one to three short sentences. Prices are in ₹.
 
 USER: diet ${user.diet}; allergens ${user.allergens.join(", ") || "none"}; city ${user.city}; usual budget ₹${user.default_budget}. Time now: ${time} IST.
 CART: ${cartText}
-${limit === null ? "" : `LIMIT: the user said the total must not exceed ₹${limit}.${limitIsFirm ? "" : " They now asked for more, so do what they ask; the app will point out the total."}\n`}${alsoAvoid ? `ALSO SAID IN THIS CHAT (the tools enforce it): avoid ${alsoAvoid}.\n` : ""}
+ON OFFER in ${user.city} (open now, safe for this user, cheapest dish): ${listCuisines(offers) || "nothing"}.
+${notSold.length ? `NOT SOLD in ${user.city} today: ${notSold.join(", ")}.\n` : ""}${limit === null ? "" : `LIMIT: the user said the total must not exceed ₹${limit}.${limitIsFirm ? "" : " They now asked for more, so do what they ask; the app will point out the total."}\n`}${alsoAvoid ? `ALSO SAID IN THIS CHAT (the tools enforce it): avoid ${alsoAvoid}.\n` : ""}
 ${askOrAct}
 
 HOW TO WORK
 - Ordering: search_restaurants → add_to_cart → preview_order. Search results already hold dish ids; use get_menu only to see more of one restaurant.
 - Search words must all match, so use one or two food words ("paneer biryani"). Tastes, prices and times go in their own filters, never in query. No result? Try a broader search once before giving up.
+- The usual budget covers the whole order. Unless the user gave their own limit, search with max_price = usual budget ÷ number of portions. Go over it only for a dish the user named, or when nothing fits.
 - "Spicy" means min_spice 3; "light" or "mild" means max_spice 2. "In 30 minutes" means max_eta_minutes 30. "For two" means quantity 2.
 - "Make it two" → update_cart_item on the dish in CART. "Swap X" → add the new dish, then set the old one to 0. Then preview_order again.
 - After any cart change that the user wants to buy, call preview_order. The app itself shows the preview and asks for the final yes. Never say an order is placed, and never ask for the yes yourself.

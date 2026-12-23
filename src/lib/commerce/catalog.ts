@@ -203,11 +203,32 @@ export function filterCatalogue(
   };
 }
 
-/** "South Indian from ₹184, Healthy from ₹190": what this user can order here at all. */
-export function availableCuisines(results: { cuisine: string; cheapest_price: number }[]): string {
+export type CuisineOffer = { cuisine: string; from: number };
+
+/** Each cuisine in these results with its lowest price, cheapest first. */
+export function cheapestByCuisine(results: { cuisine: string; cheapest_price: number }[]): CuisineOffer[] {
   const cheapest = new Map<string, number>();
   for (const r of results) cheapest.set(r.cuisine, Math.min(r.cheapest_price, cheapest.get(r.cuisine) ?? Infinity));
-  return [...cheapest].sort((a, b) => a[1] - b[1]).map(([cuisine, price]) => `${cuisine} from ₹${price}`).join(", ");
+  return [...cheapest].map(([cuisine, from]) => ({ cuisine, from })).sort((a, b) => a.from - b.from);
+}
+
+/** "South Indian from ₹184, Healthy from ₹190" */
+export const listCuisines = (offers: CuisineOffer[]) => offers.map((o) => `${o.cuisine} from ₹${o.from}`).join(", ");
+
+export const CUISINES = ["South Indian", "North Indian", "Biryani", "Chinese", "Street Food", "Seafood", "Healthy", "Desserts"];
+export type OnOffer = { offers: CuisineOffer[]; notSold: string[] };
+
+/**
+ * What this user can order at all: open restaurants in their city, dishes safe for them.
+ * `notSold` is about the city, not the user, so "nobody sells it here" isn't confused with "your diet blocks it".
+ */
+export async function cuisinesFor(user: User, stated?: Profile): Promise<OnOffer> {
+  const { restaurants, dishes } = await loadCity(user.city);
+  const onlySafety = searchSchema.parse({ diet: stated?.diet, exclude_allergens: stated?.allergens, limit: 20 });
+  return {
+    offers: cheapestByCuisine(filterCatalogue(restaurants, dishes, user, user, onlySafety).restaurants),
+    notSold: CUISINES.filter((c) => !restaurants.some((r) => r.is_open && r.cuisine === c)),
+  };
 }
 
 /** For a search that found nothing: say so clearly, and name similar restaurants, open or closed. */
@@ -223,6 +244,15 @@ export function noMatchHint(restaurants: Pick<Restaurant, "id" | "name" | "is_op
   return `Nothing matches. If the user named a restaurant, tell them "${query}" wasn't found and ask before ordering from another one. Similar names: ${similar.join(", ")}.`;
 }
 
+/** "Biryani Express 31" sells only desserts. Tell the assistant when a word matched nothing but shop names. */
+export function nameOnlyHint(results: { name: string; cuisine: string; top_dishes: { name: string }[] }[], query: string | undefined): string | null {
+  const words = (query ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+  const onlyInNames = words.filter((w) => results.length > 0 && results.every((r) =>
+    r.name.toLowerCase().includes(w) && !r.cuisine.toLowerCase().includes(w) && !r.top_dishes.some((d) => d.name.toLowerCase().includes(w))));
+  if (!onlyInNames.length) return null;
+  return `"${onlyInNames.join(" ")}" matched only the restaurant's name, not its food. If the user wants that food rather than this restaurant, it isn't available: say so.`;
+}
+
 export async function searchRestaurants(user: User, raw: SearchInput) {
   const input = tasteToFilters(raw);
   const city = input.city ? normalizeCity(input.city) : user.city;
@@ -232,13 +262,15 @@ export async function searchRestaurants(user: User, raw: SearchInput) {
   }
   const { restaurants, dishes } = await loadCity(city);
   const found = filterCatalogue(restaurants, dishes, user, user, input);
+  const nameOnly = nameOnlyHint(found.restaurants, input.query);
   // Only the safety rules, no other filters: what could we offer instead?
   const everything = () => filterCatalogue(restaurants, dishes, user, user, searchSchema.parse({ diet: input.diet, exclude_allergens: input.exclude_allergens, limit: 20 }));
   return {
     city,
     filters_applied: { ...input, diet: input.diet ?? user.diet, allergens: [...new Set([...user.allergens, ...(input.exclude_allergens ?? [])])] },
     ...found,
-    ...(found.count === 0 && { hint: noMatchHint(restaurants, input.query, availableCuisines(everything().restaurants)) }),
+    ...(nameOnly && { hint: nameOnly }),
+    ...(found.count === 0 && { hint: noMatchHint(restaurants, input.query, listCuisines(cheapestByCuisine(everything().restaurants))) }),
   };
 }
 

@@ -9,11 +9,15 @@ import { DishArt } from "./dish-art";
 import { Cooking } from "./moments";
 import { Message, type MessageActions } from "./message";
 
-const IDEAS = [
+/** Best first. The first four whose cuisine this user can really order are shown. */
+const IDEAS: { text: string; dish: string; cuisine?: string }[] = [
   { text: "Something spicy under ₹300 in 30 minutes", dish: "Schezwan Fried Rice" },
-  { text: "Biryani for two", dish: "Veg Dum Biryani" },
-  { text: "Kuch meetha, 200 ke andar", dish: "Gulab Jamun" },
-  { text: "A light South Indian lunch", dish: "Idli Sambar" },
+  { text: "Biryani for two", dish: "Veg Dum Biryani", cuisine: "Biryani" },
+  { text: "Kuch meetha, 200 ke andar", dish: "Gulab Jamun", cuisine: "Desserts" },
+  { text: "A light South Indian lunch", dish: "Idli Sambar", cuisine: "South Indian" },
+  { text: "North Indian dinner for two", dish: "Paneer Butter Masala", cuisine: "North Indian" },
+  { text: "Something healthy", dish: "Quinoa Salad", cuisine: "Healthy" },
+  { text: "A filling meal under ₹300", dish: "Jeera Rice" },
 ];
 
 /** Sends only the new text. The server keeps the history and tells us the conversation id. */
@@ -32,6 +36,7 @@ function transportFor(conversationId: string | null) {
 }
 
 type Props = {
+  cuisines: string[];
   conversation: { id: string; messages: GenieMessage[] } | null;
   /** The cart panel's "Review order" button also talks to Genie. */
   outboxRef: React.RefObject<((text: string) => void) | null>;
@@ -40,7 +45,7 @@ type Props = {
   actions: Pick<MessageActions, "saveNoted" | "isSaved" | "choose" | "cartCount">;
 };
 
-export function Chat({ conversation, outboxRef, onBusy, onData, actions }: Props) {
+export function Chat({ cuisines, conversation, outboxRef, onBusy, onData, actions }: Props) {
   const [transport] = useState(() => transportFor(conversation?.id ?? null));
   const { messages, sendMessage, status, error } = useChat<GenieMessage>({ messages: conversation?.messages, transport, onData, throttle: 50 });
   const [draft, setDraft] = useState("");
@@ -78,7 +83,7 @@ export function Chat({ conversation, outboxRef, onBusy, onData, actions }: Props
             <div className="space-y-8">
               <h1 className="font-display text-6xl leading-[0.88] font-extrabold tracking-[-0.03em] text-balance sm:text-8xl">What do you feel like eating?</h1>
               <div className="grid gap-2.5 sm:grid-cols-2">
-                {IDEAS.map(({ text, dish }, i) => (
+                {IDEAS.filter((idea) => !idea.cuisine || cuisines.includes(idea.cuisine)).slice(0, 4).map(({ text, dish }, i) => (
                   <button key={text} onClick={() => send(text)} style={{ animationDelay: `${i * 60}ms` }}
                     className="rise group flex items-center gap-3 rounded-2xl bg-card p-3 pr-4 text-left text-lg text-ink leading-snug font-semibold transition-colors hover:bg-marigold">
                     <DishArt name={dish} className="size-18 shrink-0 transition-transform duration-300 group-hover:rotate-12" />
