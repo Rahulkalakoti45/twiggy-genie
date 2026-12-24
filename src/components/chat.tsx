@@ -5,7 +5,7 @@ import { DefaultChatTransport } from "ai";
 import { useEffect, useRef, useState } from "react";
 import { textOf, type GenieMessage } from "@/lib/genie/gate";
 import { readableError } from "./api";
-import { DishArt } from "./dish-art";
+import { DishArt, tintOf } from "./dish-art";
 import { Cooking } from "./moments";
 import { Message, type MessageActions } from "./message";
 
@@ -84,9 +84,9 @@ export function Chat({ cuisines, conversation, outboxRef, onBusy, onData, action
               <h1 className="font-display text-5xl leading-[0.95] font-bold tracking-[-0.02em] text-balance sm:text-6xl">What do you feel like eating?</h1>
               <div className="grid gap-2.5 sm:grid-cols-2">
                 {IDEAS.filter((idea) => !idea.cuisine || cuisines.includes(idea.cuisine)).slice(0, 4).map(({ text, dish }, i) => (
-                  <button key={text} onClick={() => send(text)} style={{ animationDelay: `${i * 60}ms` }}
-                    className="tile rise group flex items-center gap-3 p-3 pr-4 text-left text-lg leading-snug font-semibold">
-                    <DishArt name={dish} className="size-18 shrink-0 transition-transform duration-300 group-hover:rotate-12" />
+                  <button key={text} onClick={() => send(text)} style={{ ...tintOf(dish), animationDelay: `${i * 60}ms` }}
+                    className="tile rise group flex items-center gap-3 p-3 pr-4 text-left text-lg sm:p-4 sm:text-xl leading-snug font-semibold">
+                    <DishArt name={dish} className="size-16 shrink-0 sm:size-24 transition-transform duration-300 group-hover:rotate-12" />
                     {text}
                   </button>
                 ))}

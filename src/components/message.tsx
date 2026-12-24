@@ -3,7 +3,7 @@
 import type { GenieData, GenieMessage } from "@/lib/genie/gate";
 import { rupees } from "./api";
 import { Choices, hasPictures } from "./choices";
-import { DishArt } from "./dish-art";
+import { DishArt, tintOf } from "./dish-art";
 import { flyToPlate } from "./moments";
 import { allergenLabel, DIET_LABEL } from "./profile-fields";
 import { VegMark } from "./side-panel";
@@ -150,10 +150,10 @@ function OtherDishes({ message, actions }: { message: GenieMessage; actions: Mes
       <ul className="-mx-4 flex snap-x scroll-px-4 gap-2.5 sm:scroll-px-0 overflow-x-auto px-4 pb-3 sm:mx-0 sm:px-0">
         {dishes.map((d: any, i: number) => (
           <li key={d.id} className="rise w-40 shrink-0 snap-start" style={{ animationDelay: `${i * 45}ms` }}>
-            <button onClick={(e) => { flyToPlate(e.currentTarget.querySelector("svg")); actions.choose(d.id); }} className="tile group flex h-full w-full flex-col p-3 text-left">
+            <button onClick={(e) => { flyToPlate(e.currentTarget.querySelector("svg")); actions.choose(d.id); }} style={tintOf(d.name)} className="tile group flex h-full w-full flex-col p-3 text-left">
               <DishArt name={d.name} className="mx-auto w-28 transition-transform duration-300 group-hover:rotate-12" />
               <span className="mt-2 flex gap-1.5 leading-tight font-semibold"><VegMark type={d.veg_type} />{d.name}</span>
-              <span className="mt-1 text-sm text-muted">{d.restaurant}</span>
+              <span className="mt-1 text-sm text-ink/75">{d.restaurant}</span>
               <span className="mt-auto flex justify-between pt-2 text-sm font-semibold tabular-nums"><span>{rupees(d.price)}</span><span>{d.eta_minutes} min</span></span>
             </button>
           </li>

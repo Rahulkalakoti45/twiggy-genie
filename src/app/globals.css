@@ -31,7 +31,7 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
   /* Goes around a bill: the mask would cut off a shadow on the bill itself. */
   .slip { filter: drop-shadow(0 0 0.75px rgb(23 24 28 / 0.5)) drop-shadow(0 2px 3px rgb(23 24 28 / 0.08)); }
   /* A white card you can choose. */
-  .tile { @apply rounded-2xl border border-line bg-card text-ink transition-colors hover:border-accent; }
+  .tile { @apply rounded-2xl border-2 border-transparent bg-card text-ink transition-colors hover:border-accent; }
   /* The cart is a bill: torn along the bottom edge like the slip from a printer. */
   .bill {
     --tooth: 7px;

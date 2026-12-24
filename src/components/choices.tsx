@@ -1,5 +1,5 @@
 // Answers to Genie's question, as pictures where there is something to draw.
-import { canDraw, DishArt } from "./dish-art";
+import { canDraw, DishArt, tintOf } from "./dish-art";
 import { Shop } from "./side-panel";
 
 /** A typical dish for answers that aren't a dish. All vegetarian, so they suit every profile. */
@@ -11,10 +11,12 @@ const TYPICAL: Record<string, string> = {
 const isRestaurant = (option: string) => / \d+$/.test(option); // every restaurant's name ends in its number
 const isDecision = (option: string) => /^(yes|no)\b/i.test(option);
 
+const dishFor = (option: string) => (isRestaurant(option) ? null : TYPICAL[option] ?? (canDraw(option) ? option : null));
+
 function Picture({ option }: { option: string }) {
   const art = "mx-auto w-full max-w-28 transition-transform duration-300";
   if (isRestaurant(option)) return <Shop className={`${art} p-3`} />;
-  const dish = TYPICAL[option] ?? (canDraw(option) ? option : null);
+  const dish = dishFor(option);
   if (dish) return <DishArt name={dish} className={`${art} group-hover:rotate-12`} />;
   const amount = option.match(/₹\s?\d+|\d+(?= min)/)?.[0];
   if (!amount) return null;
@@ -36,7 +38,7 @@ export function Choices({ options, onChoose }: { options: string[]; onChoose: (o
   return (
     <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
       {options.map((o, i) => (
-        <button key={o} onClick={() => onChoose(o)} style={{ animationDelay: `${i * 60}ms` }}
+        <button key={o} onClick={() => onChoose(o)} style={{ ...tintOf(dishFor(o) ?? "Pav Bhaji"), animationDelay: `${i * 60}ms` }}
           className="tile rise group flex min-h-40 flex-col justify-end gap-2 p-3 text-center text-lg leading-tight font-semibold">
           <Picture option={o} />
           {o}

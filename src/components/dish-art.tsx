@@ -58,6 +58,13 @@ const RECIPES: [RegExp, Recipe][] = [
 /** False for words that aren't a dish we know, where only the catch-all recipe fits. */
 export const canDraw = (name: string) => RECIPES.slice(0, -1).some(([re]) => re.test(name));
 
+/** A light background in the colour of the food, for the card a dish sits on. */
+export function tintOf(name: string) {
+  const recipe = RECIPES.find(([re]) => re.test(name))![1];
+  const color = recipe.kind === "rounds" && recipe.syrup ? recipe.syrup : "base" in recipe ? recipe.base : "bits" in recipe ? recipe.bits[0] : recipe.kind === "bun" ? recipe.filling : "#e0a637";
+  return { backgroundColor: `color-mix(in oklab, ${color} 26%, white)` };
+}
+
 /** Same name → same picture, on the server and in the browser. */
 function randomFrom(name: string) {
   let s = 7;

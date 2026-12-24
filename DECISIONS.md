@@ -279,5 +279,5 @@ health check, and `withUser()` adds the login check on top. Two sign-ups with on
 `excluded_because` ("peanut": 37, "diet": 13), and the chat shows "50 dishes kept away from you". The numbers cover that one search,
 not the whole city. A dish with two problems counts under both reasons, so the parts can add up to more than the total.
 
-**A light theme with one accent colour.** White cards on light grey, and orange-red only for actions and progress. The food drawings
-now carry the colour on the page.
+**A light theme that takes its colour from the food.** The first light version was only white and grey and looked plain. Now one
+orange-red panel sits behind the plate, and `tintOf` gives each card a light background from the colours its dish is drawn with.

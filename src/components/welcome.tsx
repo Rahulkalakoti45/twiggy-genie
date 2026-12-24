@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, errorText } from "./api";
 import { Dialog } from "./dialogs";
-import { DishArt, Thali } from "./dish-art";
+import { DishArt, Thali, tintOf } from "./dish-art";
 import { Bill } from "./message";
 import { ProfileFields, readProfile } from "./profile-fields";
 
@@ -77,18 +77,19 @@ export function Welcome() {
   return (
     <main>
       <div className="relative flex min-h-dvh flex-col overflow-hidden">
+        <div aria-hidden className="absolute inset-x-0 top-0 h-64 bg-accent sm:h-80 lg:bottom-0 lg:left-[60%] lg:h-auto" />
         <header className="relative z-10 flex items-center justify-between px-5 py-5 sm:px-10">
-          <p className="font-display text-3xl leading-none font-extrabold translate-y-[0.08em]">Twiggy</p>
+          <p className="font-display text-3xl leading-none font-extrabold translate-y-[0.08em] text-white lg:text-ink">Twiggy</p>
           <nav className="flex gap-2 text-base font-semibold">
             <button onClick={() => open("login")} className="btn btn-quiet py-2">Log in</button>
-            <button onClick={() => open("signup")} className="btn btn-main hidden py-2 sm:block">Create account</button>
+            <button onClick={() => open("signup")} className="btn hidden bg-ink py-2 text-white hover:bg-white hover:text-ink sm:block">Create account</button>
           </nav>
         </header>
 
         <Thali dishes={dishes.map((name) => ({ key: name, name }))}
-          className="absolute! top-14 -right-[50%] w-[88vw] sm:top-10 sm:-right-[18%] sm:w-[64vw] lg:top-1/2 lg:-right-[7%] lg:w-[min(56vw,112dvh)] lg:-translate-y-1/2" />
+          className="absolute! top-16 -right-[14%] w-[64vw] sm:top-12 sm:right-[4%] sm:w-[44vw] lg:top-1/2 lg:right-[4%] lg:w-[min(50vw,82dvh)] lg:-translate-y-1/2" />
 
-        <div className="relative z-10 flex flex-1 flex-col justify-end gap-7 px-5 pt-20 pb-8 sm:px-10 lg:max-w-[50vw] lg:justify-center lg:py-6">
+        <div className="relative z-10 flex flex-1 flex-col justify-end gap-7 px-5 pt-50 pb-8 sm:px-10 lg:max-w-[50vw] lg:justify-center lg:py-6 lg:pr-0">
           <h1 className="font-display text-7xl leading-[0.9] font-bold tracking-[-0.03em] sm:text-8xl lg:text-9xl">Say it.<br />Eat it.</h1>
           <form className="max-w-xl" onSubmit={(e) => { e.preventDefault(); firstGuest.current?.focus(); }}>
             <label htmlFor="craving" className="mb-2 block text-lg font-semibold">What do you feel like eating?</label>
@@ -100,11 +101,11 @@ export function Welcome() {
             <h2 className="mb-2 text-lg font-semibold">And how do you eat?</h2>
             <div className="grid grid-cols-3 gap-2">
               {GUESTS.map((g, i) => (
-                <button key={g.label} ref={i ? undefined : firstGuest} disabled={busy} onClick={() => enter("/api/auth/demo", g.profile)}
+                <button key={g.label} ref={i ? undefined : firstGuest} disabled={busy} onClick={() => enter("/api/auth/demo", g.profile)} style={tintOf(g.dish)}
                   className="tile group flex flex-col items-start p-3 text-left leading-tight sm:p-4">
                   <DishArt name={g.dish} className="mb-2 size-14 transition-transform duration-300 group-hover:rotate-45 sm:size-16" />
                   <span className="font-bold sm:text-lg">{g.label}</span>
-                  <span className="text-sm text-muted">{g.detail}</span>
+                  <span className="text-sm text-ink/75">{g.detail}</span>
                 </button>
               ))}
             </div>
@@ -114,7 +115,7 @@ export function Welcome() {
         </div>
       </div>
 
-      <section className="border-y border-line bg-card">
+      <section className="bg-ink text-white">
         <div className="mx-auto grid max-w-7xl items-center gap-12 px-5 py-20 sm:px-10 lg:grid-cols-2 lg:py-28">
           <div className="space-y-6">
             <h2 className="font-display text-4xl leading-none font-bold tracking-[-0.02em] text-balance sm:text-6xl">Order from your own AI too</h2>
@@ -130,27 +131,27 @@ export function Welcome() {
       <section>
         <div className="mx-auto max-w-7xl px-5 py-20 sm:px-10 lg:py-28">
           <h2 className="max-w-3xl font-display text-4xl leading-none font-bold tracking-[-0.02em] text-balance sm:text-6xl">The AI suggests. The rules are code.</h2>
-          <dl className="mt-12 grid gap-10 md:grid-cols-3">
+          <dl className="mt-12 grid gap-4 md:grid-cols-3">
             {[
               ["Masala Dosa", "Nothing is ordered without your yes", "Genie’s AI has no tool for placing orders. Code does it, after you say yes to the final bill."],
               ["Peanut Chikki", "Your allergies are checked every time", "In the search, in the cart, and again before the order. Say a new one in the chat and it counts at once."],
               ["Veg Thali", "Big orders are asked twice", "Above ₹2,000 you confirm the bill, then the amount. If the cart changes, the old yes no longer works."],
             ].map(([dish, title, text]) => (
-              <div key={title}>
+              <div key={title} style={tintOf(dish)} className="rounded-3xl p-7">
                 <DishArt name={dish} className="mb-4 size-32" />
                 <dt className="font-display text-3xl leading-none font-bold text-balance">{title}</dt>
-                <dd className="mt-3 text-lg leading-relaxed text-muted">{text}</dd>
+                <dd className="mt-3 text-lg leading-relaxed text-ink/80">{text}</dd>
               </div>
             ))}
           </dl>
         </div>
       </section>
 
-      <footer className="border-t border-line bg-card flex flex-wrap items-center justify-between gap-6 px-5 py-14 sm:px-10">
+      <footer className="bg-accent text-white flex flex-wrap items-center justify-between gap-6 px-5 py-14 sm:px-10">
         <p className="font-display text-4xl font-bold">Hungry?</p>
         <div className="flex flex-wrap items-center gap-5">
           <a href="https://github.com/Rahulkalakoti45/twiggy-genie" className="font-semibold underline underline-offset-4">Read the code</a>
-          <button onClick={() => { window.scrollTo({ top: 0 }); document.getElementById("craving")?.focus({ preventScroll: true }); }} className="btn btn-main px-6 py-3.5 text-lg">Start ordering</button>
+          <button onClick={() => { window.scrollTo({ top: 0 }); document.getElementById("craving")?.focus({ preventScroll: true }); }} className="btn bg-white px-6 py-3.5 text-lg text-ink hover:bg-ink hover:text-white">Start ordering</button>
         </div>
       </footer>
 
@@ -184,7 +185,7 @@ export function Welcome() {
 function SampleOrder() {
   return (
     <figure className="mx-auto w-full max-w-lg">
-      <div className="space-y-4 rounded-3xl border border-line bg-paper p-5 sm:p-7">
+      <div className="space-y-4 rounded-3xl bg-paper p-5 text-ink sm:p-7">
         <p className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-sm bg-ink px-4 py-2.5 text-white">Order me a dosa on Twiggy</p>
         <ul className="space-y-1.5 font-mono text-sm text-muted">
           {["search_restaurants", "add_to_cart", "preview_order"].map((t) => <li key={t} className="flex items-center gap-2.5"><span className="size-2 rounded-full bg-accent" />{t}</li>)}
@@ -192,7 +193,7 @@ function SampleOrder() {
         <Bill bill={{ restaurant: { name: "Sweet Corner 85" }, eta_minutes: 20, address: "MG Road, Bengaluru", total: 272, items: [{ dish_id: "sample", name: "Mysore Masala Dosa", quantity: 1, line_total: 272 }] }} />
         <p>Shall I place this order?</p>
       </div>
-      <figcaption className="mt-3 text-center text-muted">An example conversation in an assistant connected to Twiggy</figcaption>
+      <figcaption className="mt-3 text-center text-white/75">An example conversation in an assistant connected to Twiggy</figcaption>
     </figure>
   );
 }

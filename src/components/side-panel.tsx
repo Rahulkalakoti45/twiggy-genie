@@ -29,14 +29,16 @@ export function CartPanel({ cart, busy, onCart, onCheckout }: { cart: CartView; 
 
   return (
     <section aria-label="Cart">
-      <Thali dishes={cart.items.map((i) => ({ key: i.dish_id, name: i.name, quantity: i.quantity }))} className="mx-auto w-full max-w-xs" />
-      {cart.empty ? (
-        <div className="mt-4 text-center">
-          <h2 className="font-display text-4xl leading-none font-bold">Your thali is empty</h2>
-          <p className="mt-2 text-muted">Ask Genie for a dish and it lands here.</p>
-        </div>
-      ) : (
-        <div className="slip mt-5">
+      <PlateStage items={cart.items}>
+        {cart.empty && (
+          <div className="mt-5 text-center">
+            <h2 className="font-display text-4xl leading-none font-bold">Your thali is empty</h2>
+            <p className="mt-2">Ask Genie for a dish and it lands here.</p>
+          </div>
+        )}
+      </PlateStage>
+      {!cart.empty && (
+        <div className="slip relative -mt-12">
           <div className="bill bg-card px-5 pt-5 text-ink">
             <h2 className="font-display text-xl font-bold">{cart.restaurant?.name}</h2>
             <p className="text-sm text-muted">Arrives in about {cart.eta_minutes} min</p>
@@ -110,8 +112,8 @@ export function OrderPanel({ order, showPlate, onOrder }: { order: OrderView; sh
   const reached = STAGES.findIndex(([s]) => s === order.status);
   return (
     <section aria-label="Latest order">
-      {showPlate && <Thali dishes={order.items.map((i) => ({ key: i.dish_id, name: i.name, quantity: i.quantity }))} className="mx-auto mb-5 w-full max-w-64" />}
-      <div className="rounded-2xl border border-line bg-card p-5">
+      {showPlate && <PlateStage items={order.items} />}
+      <div className={`relative rounded-2xl border border-line bg-card p-5 ${showPlate ? "-mt-12" : ""}`}>
         <h2 className="font-display text-xl font-bold">{order.restaurant.name}</h2>
         <p className="text-sm text-muted">{order.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")}, {rupees(order.total)}</p>
         {order.status !== "CANCELLED" && <Ride order={order} />}
@@ -139,6 +141,16 @@ export function OrderPanel({ order, showPlate, onOrder }: { order: OrderView; sh
         {error && <p role="alert" className="mt-3 text-sm font-medium text-chilli">{error}</p>}
       </div>
     </section>
+  );
+}
+
+/** The plate on a panel of colour that fills the top of the side panel. The card after it overlaps the colour. */
+function PlateStage({ items, children }: { items: { dish_id: string; name: string; quantity: number }[]; children?: React.ReactNode }) {
+  return (
+    <div className={`-mx-5 -mt-5 bg-accent px-6 pt-6 text-white lg:-mx-6 lg:-mt-6 ${children ? "pb-8" : "pb-18"}`}>
+      <Thali dishes={items.map((i) => ({ key: i.dish_id, name: i.name, quantity: i.quantity }))} className="mx-auto w-full max-w-72" />
+      {children}
+    </div>
   );
 }
 
