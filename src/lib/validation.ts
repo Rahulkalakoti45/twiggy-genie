@@ -28,7 +28,7 @@ export const ALLERGEN_ALIASES: Record<string, Allergen[]> = {
 };
 
 /** Turns a list like ["Peanuts", "milk"] into dataset names, without repeats. Unknown ones are rejected. */
-export const allergensSchema = z
+const allergensSchema = z
   .array(z.string())
   .transform((list) => [...new Set(list.map((s) => s.trim().toLowerCase()).flatMap((s) => ALLERGEN_ALIASES[s] ?? [s]))])
   .pipe(z.array(z.enum(ALLERGENS)));
@@ -36,7 +36,7 @@ export const allergensSchema = z
 /** "Veg", "non-veg" and "NonVeg" all work. */
 const dietSchema = z.string().transform((s) => s.toLowerCase().replace(/[^a-z]/g, "")).pipe(z.enum(DIETS));
 
-export const citySchema = z
+const citySchema = z
   .string()
   .transform((s, ctx) => {
     const city = normalizeCity(s);

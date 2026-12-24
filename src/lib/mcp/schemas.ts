@@ -6,7 +6,7 @@ import { z } from "zod";
 const vegType = z.enum(["veg", "egg", "nonveg"]);
 const orderStatus = z.enum(["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED"]);
 
-export const restaurantOut = z.object({
+const restaurantOut = z.object({
   id: z.string(),
   name: z.string(),
   cuisine: z.string(),
@@ -20,7 +20,7 @@ export const restaurantOut = z.object({
   data_notice: z.string().optional(),
 });
 
-export const dishOut = z.object({
+const dishOut = z.object({
   id: z.string(),
   name: z.string(),
   price: z.number().describe("₹"),

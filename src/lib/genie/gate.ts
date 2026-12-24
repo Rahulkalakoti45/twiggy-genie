@@ -87,12 +87,15 @@ export function decide(history: GenieMessage[], text: string, cartEmpty: boolean
   };
 }
 
+const isPlacedOrder = (m: GenieMessage) =>
+  m.parts.some((p) => p.type === "dynamic-tool" && p.toolName === "place_order" && p.state === "output-available" && !isErrorOutput(p.output));
+
 /** The latest value `read` finds in the user's messages since their last placed order. undefined = nothing said. */
 function latest<T>(history: GenieMessage[], text: string, read: (text: string) => T | undefined): T | undefined {
   const now = read(text);
   if (now !== undefined) return now;
   for (const m of [...history].reverse()) {
-    if (m.parts.some((p) => p.type === "dynamic-tool" && p.toolName === "place_order" && p.state === "output-available" && !isErrorOutput(p.output))) return undefined;
+    if (isPlacedOrder(m)) return undefined;
     if (m.role !== "user") continue;
     const said = read(textOf(m));
     if (said !== undefined) return said;
@@ -101,7 +104,7 @@ function latest<T>(history: GenieMessage[], text: string, read: (text: string) =
 }
 
 /** The latest total limit the user stated since their last placed order. */
-export const currentLimit = (history: GenieMessage[], text: string): number | null => latest(history, text, statedLimit) ?? null;
+const currentLimit = (history: GenieMessage[], text: string): number | null => latest(history, text, statedLimit) ?? null;
 
 /** How many portions they asked for. It outlives a change of dish: "10 biryanis" → "we have no biryani" → "paneer then". */
 export const currentPortions = (history: GenieMessage[], text: string): number | null =>

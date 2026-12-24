@@ -1,5 +1,5 @@
 import type { User } from "../auth";
-import { listCuisines, type OnOffer } from "../commerce/catalog";
+import { listCuisines, type OnOffer } from "../commerce/search";
 import type { CartView } from "./gate";
 import type { TurnRules } from "./tools";
 
@@ -20,12 +20,20 @@ If they want food that is NOT SOLD, don't search for it: call ask_user at once, 
     ? "THIS TURN: the message gives you nothing to search for. Your only tool is ask_user. Call it now with one short question."
     : mayAsk ? `${act}\n${ask}` : `${act}\nYou just asked a question, so don't ask another. Act on the answer. If they want food that is NOT SOLD, pick the closest thing ON OFFER and say so in the note.`;
 
+  const facts = [
+    `USER: diet ${user.diet}; allergens ${user.allergens.join(", ") || "none"}; city ${user.city}; usual budget ₹${user.default_budget}. Time now: ${time} IST.`,
+    `CART: ${cartText}`,
+    `ON OFFER in ${user.city} (open now, safe for this user, cheapest dish): ${listCuisines(offers) || "nothing"}.`,
+    notSold.length && `NOT SOLD in ${user.city} today: ${notSold.join(", ")}.`,
+    limit !== null && `LIMIT: the user said the total must not exceed ₹${limit}.${limitIsFirm ? "" : " They have since asked for more or agreed to go over it, so do what they ask; the app will point out the total."}`,
+    portions && `PORTIONS: the user asked for ${portions}. If that dish is replaced by another one, order ${portions} of the replacement.`,
+    alsoAvoid && `ALSO SAID IN THIS CHAT (the tools enforce it): avoid ${alsoAvoid}.`,
+  ].filter(Boolean).join("\n");
+
   return `You are Genie, a warm, brief food-ordering assistant for Twiggy. Write everything the user sees, including notes and questions, in ${language}, in one to three short sentences. Prices are in ₹.
 
-USER: diet ${user.diet}; allergens ${user.allergens.join(", ") || "none"}; city ${user.city}; usual budget ₹${user.default_budget}. Time now: ${time} IST.
-CART: ${cartText}
-ON OFFER in ${user.city} (open now, safe for this user, cheapest dish): ${listCuisines(offers) || "nothing"}.
-${notSold.length ? `NOT SOLD in ${user.city} today: ${notSold.join(", ")}.\n` : ""}${limit === null ? "" : `LIMIT: the user said the total must not exceed ₹${limit}.${limitIsFirm ? "" : " They have since asked for more or agreed to go over it, so do what they ask; the app will point out the total."}\n`}${portions ? `PORTIONS: the user asked for ${portions}. If that dish is replaced by another one, order ${portions} of the replacement.\n` : ""}${alsoAvoid ? `ALSO SAID IN THIS CHAT (the tools enforce it): avoid ${alsoAvoid}.\n` : ""}
+${facts}
+
 ${askOrAct}
 
 HOW TO WORK

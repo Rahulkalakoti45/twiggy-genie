@@ -4,7 +4,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { distanceKm, etaMinutes, travelMinutes } from "../src/lib/commerce/eta";
 import { checkDish, dietAllows } from "../src/lib/commerce/guardrails";
-import { blockedHint, cheapestByCuisine, filterCatalogue, listCuisines, nameOnlyHint, noMatchHint, searchSchema, wordsToFilters, type Dish, type Restaurant } from "../src/lib/commerce/catalog";
+import { blockedHint, cheapestByCuisine, filterCatalogue, listCuisines, nameOnlyHint, noMatchHint, searchSchema, wordsToFilters } from "../src/lib/commerce/search";
+import type { Dish, Restaurant } from "../src/lib/commerce/catalog";
 import { statusAt } from "../src/lib/commerce/simulator";
 import { CITIES } from "../src/lib/cities";
 

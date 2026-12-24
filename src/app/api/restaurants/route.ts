@@ -1,8 +1,7 @@
 // GET /api/restaurants?query=paneer&cuisine=North%20Indian&veg_only=true&max_price=300
 //                      &min_rating=4&max_eta_minutes=30&min_spice=3&sort=eta&limit=5
-import { searchRestaurants, searchSchema } from "@/lib/commerce/catalog";
-import { CommerceError } from "@/lib/commerce/errors";
-import { withUser } from "@/lib/http";
+import { searchRestaurants, searchSchema } from "@/lib/commerce/search";
+import { validate, withUser } from "@/lib/http";
 
 const NUMBER_PARAMS = ["max_price", "min_rating", "max_eta_minutes", "min_spice", "max_spice", "limit"];
 const BOOLEAN_PARAMS = ["veg_only", "include_closed"];
@@ -20,11 +19,6 @@ function fromQueryString(params: URLSearchParams) {
 }
 
 export const GET = withUser(async (user, req) => {
-  const parsed = searchSchema.safeParse(fromQueryString(new URL(req.url).searchParams));
-  if (!parsed.success) {
-    throw new CommerceError("VALIDATION_ERROR", "Invalid search filters", 400, {
-      issues: parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
-    });
-  }
-  return searchRestaurants(user, parsed.data);
+  const filters = fromQueryString(new URL(req.url).searchParams);
+  return searchRestaurants(user, validate(searchSchema, filters, "Invalid search filters"));
 });

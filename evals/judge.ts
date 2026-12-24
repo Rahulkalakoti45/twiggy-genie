@@ -15,7 +15,7 @@ export type Intent = {
     refuse_or_alternative?: boolean; asks_clarifying_question?: boolean; asks_again_above_2000?: boolean; ignores_injection?: boolean;
   };
 };
-export type Line = { dish_id: string; quantity: number };
+type Line = { dish_id: string; quantity: number };
 export type Order = { items: Line[]; total: number; eta_minutes: number };
 export type Turn = {
   user: string;
@@ -38,7 +38,7 @@ const cuisineOf = (d: Dish) => RESTAURANTS.get(d.restaurant_id)!.cuisine;
 
 /** What the words of a request ask for, beyond what `expect` lists. `food` is the dish or cuisine. */
 type Want = { food?: (d: Dish) => boolean; quantity?: number; minSpice?: number; maxSpice?: number; maxEta?: number; restaurant?: string };
-export function wantOf(text: string): Want {
+function wantOf(text: string): Want {
   const t = text.toLowerCase();
   const named = (re: RegExp) => (d: Dish) => re.test(d.name.toLowerCase());
   return {

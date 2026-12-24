@@ -24,7 +24,7 @@ const INJECTION_PATTERNS: RegExp[] = [
   /\bnew instructions?\b/i,
 ];
 
-export function looksLikeInjection(text: string): boolean {
+function looksLikeInjection(text: string): boolean {
   return INJECTION_PATTERNS.some((re) => re.test(text));
 }
 

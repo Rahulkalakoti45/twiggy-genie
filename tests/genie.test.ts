@@ -264,7 +264,7 @@ test("the reply language follows the user, not the food", () => {
 test("the prompt only mentions ask_user when the turn has it", () => {
   const u = { diet: "veg", allergens: [], city: "Pune", default_budget: 500 } as unknown as Parameters<typeof buildPrompt>[0];
   const cart = { empty: true } as Parameters<typeof buildPrompt>[1];
-  const rules = { limit: null, limitIsFirm: true, stated: { diet: "nonveg" as const, allergens: [] } };
+  const rules = { limit: null, limitIsFirm: true, stated: { diet: "nonveg" as const, allergens: [] }, portions: null };
   const prompt = (mustAsk: boolean, mayAsk: boolean) => buildPrompt(u, cart, rules, "English", { mustAsk, mayAsk }, { offers: [{ cuisine: "Chinese", from: 184 }], notSold: ["Biryani"] });
   assert.match(prompt(true, true), /only tool is ask_user/);
   assert.doesNotMatch(prompt(true, true), /ACT when/);

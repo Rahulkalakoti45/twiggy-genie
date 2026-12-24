@@ -2,7 +2,7 @@
 // Usage:  BASE_URL=http://localhost:3000 npm run smoke
 //         BASE_URL=https://<your-app>.vercel.app npm run smoke
 // Each run creates fresh eval users, so it never touches real accounts.
-const BASE = (process.env.BASE_URL ?? "http://localhost:3000").replace(/\/$/, "");
+import { BASE, evalToken } from "./genie-client";
 
 let passed = 0;
 let failed = 0;
@@ -30,20 +30,14 @@ async function call(method: string, path: string, token?: string, body?: unknown
   return { status: res.status, json: await res.json().catch(() => null) };
 }
 
-async function newUser(profile: object): Promise<string> {
-  const r = await call("POST", "/api/eval/token", undefined, profile);
-  if (r.status !== 201) throw new Error(`eval token failed: ${JSON.stringify(r.json)}`);
-  return r.json.token;
-}
-
 async function main() {
   console.log(`Smoke test against ${BASE}\n`);
 
   console.log("health & auth");
   const health = await call("GET", "/api/health");
   check("health ok with 120 restaurants / 3000 dishes", health.json?.restaurants === 120 && health.json?.dishes === 3000, health.json);
-  const A = await newUser({ diet: "veg", allergens: ["peanut"], city: "Bengaluru", budget: 500 });
-  const B = await newUser({ diet: "nonveg", allergens: [], city: "Bengaluru", budget: 500 });
+  const A = await evalToken({ diet: "veg", allergens: ["peanut"], city: "Bengaluru", budget: 500 });
+  const B = await evalToken({ diet: "nonveg", allergens: [], city: "Bengaluru", budget: 500 });
   check("no token → 401", (await call("GET", "/api/cart")).status === 401);
 
   console.log("search");

@@ -16,10 +16,10 @@ import { distanceKm, etaMinutes } from "./eta";
 import { checkDish, HIGH_VALUE_THRESHOLD } from "./guardrails";
 import { catchUp, simulationNote, statusAt, type OrderStatus } from "./simulator";
 
-export const DELIVERY_FEE = 0; // free delivery keeps "under ₹300" meaning the total the user pays
+const DELIVERY_FEE = 0; // free delivery keeps "under ₹300" meaning the total the user pays
 const CANCELLABLE: OrderStatus[] = ["PLACED", "ACCEPTED"]; // once the kitchen starts, no cancelling
 
-export function confirmationTtlSeconds(): number {
+function confirmationTtlSeconds(): number {
   const s = Number(process.env.CONFIRMATION_TTL_SECONDS);
   return Number.isFinite(s) && s > 0 ? s : 600;
 }
@@ -27,7 +27,7 @@ export function confirmationTtlSeconds(): number {
 type Cart = Awaited<ReturnType<typeof loadCart>>;
 
 /** Fingerprint of exactly what the user agreed to: restaurant, dishes, quantities, prices, address. */
-export function cartHash(cart: Cart, address: string): string {
+function cartHash(cart: Cart, address: string): string {
   const canonical = JSON.stringify({
     restaurant: cart.restaurant?.id ?? null,
     items: cart.items.map((i) => [i.id, i.quantity, i.price]).sort(),

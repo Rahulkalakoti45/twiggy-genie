@@ -21,7 +21,7 @@ const STAGE_AT: Record<(typeof STATUSES)[number], number> = {
 };
 
 /** Real ETAs are 15–60 min; for demos the simulator compresses the whole journey (default 4 min). */
-export function simulatedSeconds(): number {
+function simulatedSeconds(): number {
   const s = Number(process.env.SIMULATOR_SECONDS);
   return Number.isFinite(s) && s > 0 ? s : 240;
 }
@@ -30,7 +30,7 @@ export function simulatedSeconds(): number {
 export const simulationNote = () =>
   `Demo order: no real food or money. A simulator speeds up the journey, so it reaches DELIVERED about ${Math.max(1, Math.round(simulatedSeconds() / 60))} min after ordering, whatever eta_minutes says. That is normal, not an error.`;
 
-export const stageTime = (placedAt: Date, status: (typeof STATUSES)[number], total = simulatedSeconds()) =>
+const stageTime = (placedAt: Date, status: (typeof STATUSES)[number], total = simulatedSeconds()) =>
   new Date(placedAt.getTime() + STAGE_AT[status] * total * 1000);
 
 /** Pure: which status should an order placed at `placedAt` have at `now`? */

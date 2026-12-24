@@ -8,7 +8,7 @@ const amountsIn = (text: string) => [...text.matchAll(/₹\s?(\d[\d,]*)/g)].map(
 /** Does this reply talk about a price above what the user said they'd pay? */
 export const mentionsMoreThan = (text: string, limit: number) => amountsIn(text).some((n) => n > limit);
 
-/** "I've added the dosa": only true if a tool really changed the cart this turn. */
+/** "I've added the dosa": small models sometimes say this without doing it, so agent.ts checks the cart. */
 export const claimsAdded = (text: string) => /\bI(['’]ve| have)? (just )?added\b/i.test(text);
 
 /**

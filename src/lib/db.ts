@@ -38,7 +38,7 @@ export async function transaction<T>(fn: (client: PoolClient) => Promise<T>): Pr
     await client.query("COMMIT");
     return result;
   } catch (err) {
-    await client.query("ROLLBACK");
+    await client.query("ROLLBACK").catch(() => {}); // keep the original error
     throw err;
   } finally {
     client.release();

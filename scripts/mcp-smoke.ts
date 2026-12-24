@@ -4,8 +4,8 @@
 // Usage:  BASE_URL=http://localhost:3000 npm run smoke:mcp
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { BASE, evalToken } from "./genie-client";
 
-const BASE = (process.env.BASE_URL ?? "http://localhost:3000").replace(/\/$/, "");
 const REQUIRED = ["search_restaurants", "get_menu", "add_to_cart", "view_cart", "preview_order", "place_order", "track_order", "cancel_order"];
 
 let passed = 0;
@@ -14,15 +14,6 @@ function check(name: string, ok: boolean, info?: unknown) {
   if (ok) passed++;
   else failed++;
   console.log(`  ${ok ? "✓" : "✗"} ${name}`, ok || info === undefined ? "" : JSON.stringify(info).slice(0, 300));
-}
-
-async function evalToken(profile: object): Promise<string> {
-  const res = await fetch(`${BASE}/api/eval/token`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(profile),
-  });
-  return (await res.json()).token;
 }
 
 async function connect(token: string) {

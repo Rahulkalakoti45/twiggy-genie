@@ -52,10 +52,8 @@ export async function deleteSession(token: string): Promise<void> {
 export async function userFromToken(token: string): Promise<User | null> {
   if (!token.startsWith("tg_")) return null;
   const rows = await query<User>(
-    `SELECT u.id, u.email, u.name, u.diet, u.allergens, u.city, u.address,
-            u.lat, u.lng, u.default_budget, u.is_eval
-       FROM sessions s JOIN users u ON u.id = s.user_id
-      WHERE s.token_hash = $1 AND s.expires_at > now()`,
+    `SELECT ${USER_COLUMNS} FROM users
+      WHERE id = (SELECT user_id FROM sessions WHERE token_hash = $1 AND expires_at > now())`,
     [sha256(token)],
   );
   return rows[0] ?? null;

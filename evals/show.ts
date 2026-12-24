@@ -1,6 +1,6 @@
 // Prints conversations of a saved eval run, judged again with the current judge:
-//   npx tsx evals/show.ts before        failures only
-//   npx tsx evals/show.ts before 5,17   these
+//   npm run eval:show -- before        failures only
+//   npm run eval:show -- before 5,17   these
 import { readFileSync } from "node:fs";
 import { judge } from "./judge";
 

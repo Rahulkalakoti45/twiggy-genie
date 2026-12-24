@@ -25,8 +25,8 @@ export function configuredModels(env = process.env): LanguageModelV4[] {
 /**
  * One model made of many. Falls through on any error or if a model doesn't start within
  * the timeout. If every model failed and one was only rate-limited, wait and go round once
- * more: free limits are per minute, so a short wait beats an apology. Switching happens only before the first token: once text has reached the
- * user we don't restart the sentence with another model.
+ * more: free limits are per minute, so a short wait beats an apology. Switching happens only before
+ * the first token: once text has reached the user we don't restart the sentence with another model.
  */
 export function withFallback(models: LanguageModelV4[], onUse: (id: string) => void = () => {}, timeoutMs = START_TIMEOUT_MS): LanguageModelV4 {
   if (!models.length) throw new NoModelError("No LLM configured: set GEMINI_API_KEY or GROQ_API_KEY");

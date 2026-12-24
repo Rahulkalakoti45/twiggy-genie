@@ -11,7 +11,7 @@ import {
 } from "ai";
 import type { User } from "../auth";
 import { viewCart } from "../commerce/cart";
-import { cuisinesFor } from "../commerce/catalog";
+import { cuisinesFor } from "../commerce/search";
 import { HIGH_VALUE_THRESHOLD } from "../commerce/guardrails";
 import { currentPortions, decide, isErrorOutput, newlyStated, statedProfile, textOf, type CartView, type ConfirmRequest, type GenieMessage, type OrderView, type TurnMetadata } from "./gate";
 import { replyLanguage } from "./intent";
@@ -157,28 +157,42 @@ async function think(
     input_tokens: usage.inputTokens ?? 0, output_tokens: usage.outputTokens ?? 0,
   });
 
-  // What ends the turn is written by code, so the question the user says "yes" to is always ours.
+  await endTurn(writer, input.user, steps, { mustAsk: decision.mustAsk, cuisines, limit: rules.limit });
+}
+
+type Steps = Awaited<ReturnType<typeof streamText<ToolSet>>["steps"]>;
+
+/** What ends the turn is written by code, so the question the user says "yes" to is always ours. */
+async function endTurn(writer: Writer, user: User, steps: Steps, { mustAsk, cuisines, limit }: { mustAsk: boolean; cuisines: string[]; limit: number | null }) {
   const last = steps.at(-1);
+  const inputOf = (tool: string) => last?.toolCalls.find((c) => c.toolName === tool)?.input as Record<string, unknown> | undefined;
+  const ask = (question: string, options: string[]) => writer.write({ type: "data-asked", data: { question, options } });
+
   const preview = last?.toolResults.find((r) => r.toolName === "preview_order")?.output as ToolOutput | undefined;
-  const asked = last?.toolCalls.find((c) => c.toolName === "ask_user")?.input as { question?: string; options?: string[] } | undefined;
-  const names = [...cuisines, ...namesIn(steps.flatMap((s) => s.toolResults.map((r) => r.output as ToolOutput)))];
   if (preview && !isErrorOutput(preview)) {
-    const note = (last?.toolCalls.find((c) => c.toolName === "preview_order")?.input as { note?: string } | undefined)?.note?.trim();
-    if (note) say(writer, note);
-    showPreview(writer, preview);
-  } else if (asked?.question) {
+    const { note } = (inputOf("preview_order") ?? {}) as { note?: string };
+    if (note?.trim()) say(writer, note.trim());
+    return showPreview(writer, preview);
+  }
+
+  // Everything the model may truthfully offer: cuisines on sale here, and what the tools just returned.
+  const names = [...cuisines, ...namesIn(steps.flatMap((s) => s.toolResults.map((r) => r.output as ToolOutput)))];
+  const asked = inputOf("ask_user") as { question?: string; options?: string[] } | undefined;
+  if (asked?.question) {
+    const options = asked.options ?? [];
     say(writer, asked.question);
-    writer.write({ type: "data-asked", data: { question: asked.question, options: decision.mustAsk ? asked.options ?? [] : matchingOptions(asked.question, asked.options ?? [], names) } });
-  } else if (!last?.text.trim()) {
-    say(writer, "I couldn't find a good match for that. Could you try a different dish, price or cuisine?");
-  } else if (claimsAdded(last.text) && !calls.some((c) => c.toolName === "add_to_cart" || c.toolName === "update_cart_item")) {
+    return ask(asked.question, mustAsk ? options : matchingOptions(asked.question, options, names));
+  }
+
+  const text = last?.text.trim();
+  if (!text) return say(writer, "I couldn't find a good match for that. Could you try a different dish, price or cuisine?");
+  if (claimsAdded(text) && (await viewCart(user)).empty) {
     const question = "It isn't in your cart yet, though. Shall I add it?";
     say(writer, question);
-    writer.write({ type: "data-asked", data: { question, options: namedIn(last.text, names) } });
-  } else {
-    const options = optionsFor(last.text, names, rules.limit);
-    if (options) writer.write({ type: "data-asked", data: { question: last.text, options } });
+    return ask(question, namedIn(text, names));
   }
+  const options = optionsFor(text, names, limit);
+  if (options) ask(text, options);
 }
 
 /** Stop as soon as there's a valid preview: the next word belongs to the user. */

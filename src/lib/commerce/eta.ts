@@ -2,7 +2,7 @@
 // Travel time comes from the straight-line (haversine) distance between the restaurant
 // and the user's delivery point, at an average city riding speed.
 
-export const AVG_SPEED_KMH = 20; // typical Indian city two-wheeler speed incl. traffic
+const AVG_SPEED_KMH = 20; // typical Indian city two-wheeler speed incl. traffic
 
 type Point = { lat: number; lng: number };
 

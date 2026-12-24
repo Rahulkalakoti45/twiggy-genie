@@ -15,6 +15,7 @@
     "smoke:mcp": "tsx scripts/mcp-smoke.ts",
     "chat": "tsx scripts/chat.ts",
     "eval": "tsx evals/run.ts",
+    "eval:show": "tsx evals/show.ts",
     "demo:users": "tsx scripts/demo-users.ts"
   },
   "dependencies": {
@@ -32,6 +33,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@ai-sdk/provider": "4.0.43",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
     "@types/pg": "^8.23.1",

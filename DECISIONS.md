@@ -265,3 +265,12 @@ Code now checks that claim, and the judge counts it as a failure.
 
 **The scripted user spaces out its messages.** Free tiers allow a few calls a minute, so a full run takes about 13 minutes.
 Without the pauses we would measure Google's rate limit instead of Genie.
+
+**Found by the evals: a daily limit too.** Gemini 3.5 Flash-Lite's free tier stops at 500 requests a day, about 100 orders, on top of
+the per-minute limit. Three eval runs used it up. The chat kept working because the next model in the list took over. The rules held
+as well (0 violations), because none of them depend on which model answers. What does change is the quality of the choices.
+
+**One error path for every route.** Login, sign-up and profile used an older pattern (`parseBody` returning data or a response) and
+had no catch-all, so a database error there gave a bare 500. `route()` in `src/lib/http.ts` now wraps every JSON route except the
+health check, and `withUser()` adds the login check on top. Two sign-ups with one email at the same moment now give a clear
+`EMAIL_TAKEN` too: the database's unique rule decides, not a check made before it.

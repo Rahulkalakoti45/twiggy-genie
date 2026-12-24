@@ -103,6 +103,24 @@ LLMs are tried in order (`GENIE_MODELS`), moving on after an error, a rate limit
 npm run chat -- '{"diet":"veg","allergens":[],"city":"Pune","budget":400}' "order 10 paneer butter masala" "yes" "yes"
 ```
 
+## Project structure
+
+```
+data/              the dataset, unchanged
+db/schema.sql      all tables
+src/lib/commerce/  the business rules: catalogue, search, cart, orders, guardrails, ETA, order simulator
+src/lib/mcp/       the MCP server: 12 thin tools over src/lib/commerce
+src/lib/genie/     the agent: gate and intent (what code decides), prompt, tools, options (buttons), models (fallback)
+src/lib/*.ts       shared: auth, users, http, db, validation, sanitize
+src/app/           routes only: the page, /mcp and /api/*, each a few lines that call src/lib
+src/components/    the web app
+evals/             the eval script, its judge and saved results
+scripts/           database setup, end-to-end checks, a terminal chat
+tests/             unit tests
+```
+
+The REST API, the MCP server and Genie all go through `src/lib/commerce`, so a rule written once applies everywhere.
+
 ## Run locally
 
 Needs Node 20+ and Postgres.
@@ -185,13 +203,15 @@ the cart or the order in the raw dataset, so it doesn't rely on Genie's words, o
 What failed: "egg fried rice" with an egg allergy got Kung Pao Chicken although an egg-free fried rice was on the menu, and
 "order from Spice House 7" (it doesn't exist) ended in an order from a place Genie had never suggested. What we changed, and which
 first fix didn't work, is in `DECISIONS.md` (24 Dec). These are single runs, and an LLM varies: failing cases were repeated three times.
+Both runs were answered almost only by Gemini 3.5 Flash-Lite. When its daily free quota ran out, the backup models scored 8 / 9 on the
+hardest requests, also with 0 violations: "egg fried rice" passed 3 of 4 times on them.
 "Success" is strict: the wrong quantity, a silent swap or an untrue "I've added it" all fail.
 
 ```bash
 npm run eval                                 # all 40 on localhost, about 13 minutes (paced for free LLM limits)
 npm run eval -- --ids 12,12,12 --name try    # one case, three times
 BASE_URL=https://twiggy-genie-umber.vercel.app npm run eval -- --name live
-npx tsx evals/show.ts after 5,12             # read the saved conversations
+npm run eval:show -- after 5,12             # read the saved conversations
 ```
 
 Every conversation is saved in `evals/results/`. Cost uses list prices per million tokens (input/output): Gemini 3.5 Flash-Lite
@@ -227,4 +247,5 @@ $0.30/$2.50, Gemini 3.1 Flash-Lite $0.25/$1.50, GPT-OSS 120B on Groq $0.15/$0.60
 | 23 Dec | Claude Code | Web app, chat-only allergy rules, live tracking, retry when rate-limited | Made the stated limit a warning when the user later asks for more; moved "spicy" handling from the prompt to the server so every MCP client benefits |
 | 23 Dec | Claude Code | Redesigned the web app: drawn dishes, the cart as a thali, dish cards, bill card, moving scooter, an opening page that reacts to typing, petals on ordering | Rejected the first, plainer design and asked for a stronger one |
 | 23 Dec | Claude Code | Audit of the whole project, then a real order from the Claude app | Fixed what it showed: a "nuts" allergy missed peanuts, `GET /mcp` answered 200, deliveries looked wrong because they are simulated |
+| 24 Dec | Claude Code | Clean-up: one error path for all routes, search split from the catalogue, SQL out of the routes | Asked for a full review of structure and code; behaviour kept, checked with all tests |
 | 24 Dec | Claude Code | Eval script, judge and its tests, fixes for what failed | A prompt rule for the egg fried rice failure still failed 2 of 3 runs, so replaced it with a search hint and a button check in code |

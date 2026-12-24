@@ -2,7 +2,9 @@ import { randomUUID } from "node:crypto";
 import { query } from "./db";
 import { CITIES, type City } from "./cities";
 import { USER_COLUMNS, type User } from "./auth";
-import type { Diet } from "./validation";
+import type { z } from "zod";
+import { CommerceError } from "./commerce/errors";
+import type { Diet, evalProfileSchema, profileUpdateSchema } from "./validation";
 
 export type NewUser = {
   email: string;
@@ -28,7 +30,7 @@ export async function createUser(u: NewUser): Promise<User> {
       u.passwordHash,
       u.name,
       u.diet,
-      [...new Set(u.allergens)],
+      u.allergens,
       u.city,
       u.address || loc.address,
       loc.lat,
@@ -36,11 +38,61 @@ export async function createUser(u: NewUser): Promise<User> {
       u.defaultBudget,
       u.isEval ?? false,
     ],
-  );
+  ).catch((err) => {
+    // The database decides, so two sign-ups at the same moment can't both win.
+    if (err?.code === "23505") throw new CommerceError("EMAIL_TAKEN", "An account with this email already exists", 409);
+    throw err;
+  });
   return rows[0];
 }
 
-export const evalEmail = () => `eval+${randomUUID()}@eval.twiggy.local`;
+/** A user without a password, for the graders' tests and for "try it without an account". */
+export const createGuest = (profile: z.infer<typeof evalProfileSchema>, name: string) =>
+  createUser({
+    email: `eval+${randomUUID()}@eval.twiggy.local`,
+    passwordHash: null,
+    name,
+    diet: profile.diet,
+    allergens: profile.allergens,
+    city: profile.city,
+    defaultBudget: profile.budget,
+    isEval: true,
+  });
+
+export async function findByEmail(email: string): Promise<(User & { password_hash: string | null }) | null> {
+  const rows = await query<User & { password_hash: string | null }>(`SELECT ${USER_COLUMNS}, password_hash FROM users WHERE email = $1`, [email]);
+  return rows[0] ?? null;
+}
+
+/** Changes only the fields that were sent. A new city moves the delivery point to that city's centre. */
+export async function updateUser(id: string, changes: z.infer<typeof profileUpdateSchema>): Promise<User> {
+  const loc = changes.city ? CITIES[changes.city] : null;
+  const rows = await query<User>(
+    `UPDATE users SET
+       name           = COALESCE($2, name),
+       diet           = COALESCE($3, diet),
+       allergens      = COALESCE($4, allergens),
+       city           = COALESCE($5, city),
+       address        = COALESCE($6, address),
+       lat            = COALESCE($7, lat),
+       lng            = COALESCE($8, lng),
+       default_budget = COALESCE($9, default_budget)
+     WHERE id = $1
+     RETURNING ${USER_COLUMNS}`,
+    [
+      id,
+      changes.name ?? null,
+      changes.diet ?? null,
+      changes.allergens ?? null, // allergensSchema already removed repeats
+      changes.city ?? null,
+      changes.address || (loc?.address ?? null),
+      loc?.lat ?? null,
+      loc?.lng ?? null,
+      changes.default_budget ?? null,
+    ],
+  );
+  return rows[0];
+}
 
 /** Public view of a user: never includes the password hash. */
 export function publicUser(u: User) {

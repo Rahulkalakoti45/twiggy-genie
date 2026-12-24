@@ -4,7 +4,7 @@ import { GenieApp } from "@/components/genie-app";
 import { Welcome } from "@/components/welcome";
 import { SESSION_COOKIE, userFromToken } from "@/lib/auth";
 import { viewCart } from "@/lib/commerce/cart";
-import { cuisinesFor } from "@/lib/commerce/catalog";
+import { cuisinesFor } from "@/lib/commerce/search";
 import { listOrders } from "@/lib/commerce/orders";
 import { latestConversation } from "@/lib/genie/store";
 import { publicUser } from "@/lib/users";
