@@ -108,7 +108,7 @@ export function Bill({ bill }: { bill: any }) {
     <div className="slip rise max-w-lg">
       <section aria-label="Your bill" className="bill bg-card px-5 pt-5 text-ink">
         <div className="flex items-baseline justify-between gap-4">
-          <h3 className="font-display text-2xl font-bold">{bill.restaurant.name}</h3>
+          <h2 className="font-display text-2xl font-bold">{bill.restaurant.name}</h2>
           <p className="shrink-0 font-semibold">{bill.eta_minutes} min</p>
         </div>
         <p className="text-sm text-muted">To {bill.address}</p>
@@ -146,7 +146,7 @@ function OtherDishes({ message, actions }: { message: GenieMessage; actions: Mes
   if (!dishes.length || actions.cartCount > 1) return null; // with several dishes on the plate, "instead" is unclear
   return (
     <section aria-label="Other dishes" className="pt-3">
-      <h3 className="mb-2 font-semibold">{picked.size ? "Or one of these instead" : "On the menu"}</h3>
+      <h2 className="mb-2 font-semibold">{picked.size ? "Or one of these instead" : "On the menu"}</h2>
       <ul className="-mx-4 flex snap-x scroll-px-4 gap-2.5 sm:scroll-px-0 overflow-x-auto px-4 pb-3 sm:mx-0 sm:px-0">
         {dishes.map((d: any, i: number) => (
           <li key={d.id} className="rise w-40 shrink-0 snap-start" style={{ animationDelay: `${i * 45}ms` }}>

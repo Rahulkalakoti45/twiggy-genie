@@ -6,7 +6,7 @@ Order food from any AI assistant over MCP. Three pieces:
 2. **Twiggy MCP server**: remote (Streamable HTTP) at `/mcp`, bearer token per user.
 3. **Genie**: Twiggy's own web chat agent, using the same MCP tools.
 
-> Live link: **https://twiggy-genie-umber.vercel.app** · Architecture: see `ARCHITECTURE.md` (in progress)
+> Live link: **https://twiggy-genie-umber.vercel.app** · Architecture: [`ARCHITECTURE.md`](ARCHITECTURE.md) · Decisions and what went wrong: [`DECISIONS.md`](DECISIONS.md)
 
 ## Try it
 
@@ -179,7 +179,7 @@ All routes except `/api/eval/token`, `/api/auth/*` and `/api/health` need `Autho
 ## Tests
 
 ```bash
-npm test                                   # unit tests (guardrails, ETA, search, simulator, sanitizer, Genie's rules, model fallback)
+npm test                                   # unit tests (guardrails, ETA, search, simulator, sanitizer, Genie's rules, model fallback, login limit)
 BASE_URL=http://localhost:3000 npm run smoke   # 29 end-to-end API checks (works against the live URL too)
 BASE_URL=http://localhost:3000 npm run smoke:mcp  # 31 checks through a real MCP client
 ```
@@ -250,3 +250,4 @@ $0.30/$2.50, Gemini 3.1 Flash-Lite $0.25/$1.50, GPT-OSS 120B on Groq $0.15/$0.60
 | 24 Dec | Claude Code | Clean-up: one error path for all routes, search split from the catalogue, SQL out of the routes | Asked for a full review of structure and code; behaviour kept, checked with all tests |
 | 24 Dec | Claude Code | Eval script, judge and its tests, fixes for what failed | A prompt rule for the egg fried rice failure still failed 2 of 3 runs, so replaced it with a search hint and a button check in code |
 | 24 Dec | Claude Code | Chat screen: hidden-dish counts with reasons, picture answers, step line, and a light theme | Rejected the dark green look as not professional enough; asked for a cleaner one |
+| 24 Dec | Claude Code | Full check before release: architecture page, limit on wrong passwords, accessibility fixes | Chose an in-memory count over a new table: no database change, and its limits are written down |

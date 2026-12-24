@@ -7,7 +7,7 @@ type Recipe =
   | { kind: "rice"; base: string; bits: string[]; egg?: boolean }
   | { kind: "noodles" }
   | { kind: "dosa"; base: string }
-  | { kind: "rounds"; base: string; edge: string; n: number; hole?: boolean; syrup?: string }
+  | { kind: "rounds"; base: string; edge: string; n: number; hole?: boolean; syrup?: string; tint?: string }
   | { kind: "bread"; base: string; side: string }
   | { kind: "roll" }
   | { kind: "bun"; filling: string }
@@ -20,10 +20,10 @@ type Recipe =
 const RECIPES: [RegExp, Recipe][] = [
   [/thali/i, { kind: "thali" }],
   [/dosa/i, { kind: "dosa", base: "#d98f34" }],
-  [/idli/i, { kind: "rounds", base: "#fbf7ea", edge: "#e2d9bf", n: 3, syrup: "#cf6a26" }],
+  [/idli/i, { kind: "rounds", base: "#fbf7ea", edge: "#e2d9bf", n: 3, syrup: "#cf6a26", tint: "#cf6a26" }],
   [/medu vada/i, { kind: "rounds", base: "#c67a2b", edge: "#8f4f17", n: 3, hole: true }],
   [/pani puri/i, { kind: "rounds", base: "#dfa04a", edge: "#a96a20", n: 5, syrup: "#5f8f3a" }],
-  [/gulab/i, { kind: "rounds", base: "#7a3414", edge: "#4c1d09", n: 4, syrup: "#e0a03c" }],
+  [/gulab/i, { kind: "rounds", base: "#7a3414", edge: "#4c1d09", n: 4, syrup: "#e0a03c", tint: "#e0a03c" }],
   [/rasmalai/i, { kind: "rounds", base: "#fff3c9", edge: "#e8cf86", n: 3, syrup: "#fbe6a0" }],
   [/manchurian/i, { kind: "rounds", base: "#8a3b1c", edge: "#5a210c", n: 5, syrup: "#5e2410" }],
   [/vada pav|dabeli/i, { kind: "bun", filling: "#e0a637" }],
@@ -61,7 +61,7 @@ export const canDraw = (name: string) => RECIPES.slice(0, -1).some(([re]) => re.
 /** A light background in the colour of the food, for the card a dish sits on. */
 export function tintOf(name: string) {
   const recipe = RECIPES.find(([re]) => re.test(name))![1];
-  const color = recipe.kind === "rounds" && recipe.syrup ? recipe.syrup : "base" in recipe ? recipe.base : "bits" in recipe ? recipe.bits[0] : recipe.kind === "bun" ? recipe.filling : "#e0a637";
+  const color = "tint" in recipe && recipe.tint ? recipe.tint : "base" in recipe ? recipe.base : "bits" in recipe ? recipe.bits[0] : recipe.kind === "bun" ? recipe.filling : "#e0a637";
   return { backgroundColor: `color-mix(in oklab, ${color} 26%, white)` };
 }
 

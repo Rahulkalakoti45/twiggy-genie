@@ -41,5 +41,3 @@ export function checkDish(profile: Profile, dish: DishFacts): Violation[] {
   }
   return violations;
 }
-
-export const isSafe = (profile: Profile, dish: DishFacts) => checkDish(profile, dish).length === 0;

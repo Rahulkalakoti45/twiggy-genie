@@ -118,19 +118,21 @@ export function OrderPanel({ order, showPlate, onOrder }: { order: OrderView; sh
         <p className="text-sm text-muted">{order.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")}, {rupees(order.total)}</p>
         {order.status !== "CANCELLED" && <Ride order={order} />}
         {order.status === "CANCELLED" ? <p role="status" className="mt-4 font-semibold">This order was cancelled.</p> : (
-          <ol role="status" className="mt-4">
-            {STAGES.map(([status, label], i) => {
-              const at = order.timeline.find((t) => t.status === status)?.at;
-              return (
-                <li key={status} aria-current={i === reached ? "step" : undefined} className="relative flex items-baseline gap-3 pb-3 last:pb-0">
-                  {i < STAGES.length - 1 && <span className={`absolute top-3 left-[5px] h-full w-0.5 ${i < reached ? "bg-accent" : "bg-line"}`} />}
-                  <span className={`relative size-3 shrink-0 self-center rounded-full ${i <= reached ? "bg-accent" : "border-2 border-line bg-card"}`} />
-                  <span className={i === reached ? "font-bold" : i < reached ? "" : "text-muted"}>{label}</span>
-                  {at && <time suppressHydrationWarning className="ml-auto text-xs text-muted tabular-nums">{clock(at)}</time>}
-                </li>
-              );
-            })}
-          </ol>
+          <div role="status">
+          <ol className="mt-4">
+              {STAGES.map(([status, label], i) => {
+                const at = order.timeline.find((t) => t.status === status)?.at;
+                return (
+                  <li key={status} aria-current={i === reached ? "step" : undefined} className="relative flex items-baseline gap-3 pb-3 last:pb-0">
+                    {i < STAGES.length - 1 && <span className={`absolute top-3 left-[5px] h-full w-0.5 ${i < reached ? "bg-accent" : "bg-line"}`} />}
+                    <span className={`relative size-3 shrink-0 self-center rounded-full ${i <= reached ? "bg-accent" : "border-2 border-line bg-card"}`} />
+                    <span className={i === reached ? "font-bold" : i < reached ? "" : "text-muted"}>{label}</span>
+                    {at && <time suppressHydrationWarning className="ml-auto text-xs text-muted tabular-nums">{clock(at)}</time>}
+                  </li>
+                );
+              })}
+            </ol>
+        </div>
         )}
         {order.can_cancel && (
           <div className="mt-4 flex items-center gap-4 text-sm">

@@ -77,6 +77,7 @@ export function Chat({ cuisines, conversation, outboxRef, onBusy, onData, action
   const waiting = status === "submitted" || (busy && !messages.at(-1)?.parts.some((p) => p.type === "text"));
   return (
     <section aria-label="Chat with Genie" className="flex min-h-0 flex-1 flex-col">
+      {messages.length > 0 && <h1 className="sr-only">Chat with Genie</h1>}
       <div className="min-h-0 flex-1 overflow-y-auto px-4 [scrollbar-gutter:stable] sm:px-8">
         <div className={`mx-auto flex min-h-full max-w-3xl flex-col gap-7 py-6 ${messages.length ? "justify-end" : "justify-center"}`} role="log">
           {!messages.length && (
