@@ -290,3 +290,9 @@ number says. It still stops a simple loop from using up the free AI quota for ev
 delivery address, also through the chat history. `forModel` and `historyForModel` now remove them, and a test checks it.
 
 **The README's test logins can't be deleted.** Their password is public, so one visitor could remove them for all the others.
+
+**Found on the live site: replies of 20 to 29 seconds.** With the main model's daily quota used up, a backup sometimes stayed silent, and
+Genie waited the full 10 s before trying the next, on every step of the turn. Now a second model starts after 3 s and the first to answer
+wins (`withFallback` in `models.ts`). A slow or rate-limited model goes last for a minute, so the next step doesn't wait for it again.
+Same four requests, taking turns: 23.8, 2.7, 2.9 and 28.5 s before (the last one failed), 3.5, 2.9, 7.0 and 3.8 s after. It is a small
+sample. The price is that sometimes two models are paid for one step.

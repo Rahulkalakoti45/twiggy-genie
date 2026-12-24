@@ -97,7 +97,8 @@ Code, not the model, makes these decisions (`src/lib/genie/gate.ts`):
   the rest of the chat, even if it isn't in the profile. It can only make the rules stricter.
 - **Cancelling.** `cancel_order` is only available when the user's message is about cancelling.
 
-LLMs are tried in order (`GENIE_MODELS`), moving on after an error, a rate limit or 10 s of silence. If all are rate-limited, Genie waits and tries once more.
+LLMs are tried in order (`GENIE_MODELS`), moving on at once after an error or a rate limit. After 3 s of silence the next one starts next to it, and
+the first to answer wins. A slow or rate-limited model goes to the back of the line for a minute. If all are rate-limited, Genie waits and tries once more.
 
 ```bash
 npm run chat -- '{"diet":"veg","allergens":[],"city":"Pune","budget":400}' "order 10 paneer butter masala" "yes" "yes"

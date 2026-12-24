@@ -183,10 +183,42 @@ async function firstText(model: LanguageModelV4) {
 
 test("fallback skips rate-limited, broken and hanging models without losing output", async () => {
   let used = "";
-  const types = await firstText(withFallback([rateLimited, failsInStream, hangs, answers("good")], (id) => { used = id; }, 30));
+  const types = await firstText(withFallback([rateLimited, failsInStream, hangs, answers("good")], (id) => { used = id; }, { slowMs: 10, timeoutMs: 30, rest: new Map() }));
   assert.equal(used, "good");
   assert.deepEqual(types, ["stream-start", "text-start", "text-delta"]);
   await assert.rejects(firstText(withFallback([failsInStream])), /overloaded/);
+});
+
+test("a slow model gets company: the first to start wins, the other is stopped, and the slow one goes last next time", async () => {
+  let stopped = false, asked = 0;
+  const slow = new MockLanguageModelV4({
+    modelId: "slow",
+    doStream: ({ abortSignal }) => { asked++; return new Promise((_, reject) => abortSignal!.addEventListener("abort", () => { stopped = true; reject(abortSignal!.reason); })); },
+  });
+  const used: string[] = [];
+  const model = withFallback([slow, answers("quick")], (id) => used.push(id), { slowMs: 10, timeoutMs: 60_000, rest: new Map() });
+  const started = Date.now();
+  await firstText(model);
+  assert.ok(stopped && Date.now() - started < 5_000);
+  await firstText(model);
+  assert.deepEqual([used, asked], [["quick", "quick"], 1]);
+});
+
+test("a slow model still wins if it starts before the others", async () => {
+  const late = new MockLanguageModelV4({ modelId: "late", doStream: async (o) => { await new Promise((r) => setTimeout(r, 40)); return answers("late").doStream(o); } });
+  let used = "";
+  await firstText(withFallback([late, hangs], (id) => { used = id; }, { slowMs: 10, timeoutMs: 5_000, rest: new Map() }));
+  assert.equal(used, "late");
+});
+
+test("when the user leaves, no other model is tried", async () => {
+  const leave = new AbortController();
+  let tried = false;
+  const other = new MockLanguageModelV4({ modelId: "other", doStream: async () => { tried = true; throw new Error("no"); } });
+  const reply = withFallback([hangs, other], undefined, { slowMs: 5_000, rest: new Map() }).doStream({ prompt: [], abortSignal: leave.signal });
+  leave.abort(new Error("left"));
+  await assert.rejects(Promise.resolve(reply), /left/);
+  assert.equal(tried, false);
 });
 
 test("when every model is rate-limited, wait as told and try once more", async () => {
