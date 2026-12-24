@@ -113,7 +113,7 @@ erDiagram
 | Search filters in TypeScript | Rules are pure functions with unit tests; a city has only 20 restaurants | Would move to SQL with a bigger catalogue |
 | Free LLM tiers with a fallback chain | Costs nothing and keeps answering when one provider stops | Slower and slightly worse choices on the backups. Rules hold on all of them |
 | One token for the website and MCP | One login system to get right | A leaked token gives full access to that account until it expires (30 days) |
-| Wrong-password count in memory | No database write per attempt | Each server instance counts for itself |
+| Rate limits counted in memory | No database write per request | Each server instance counts for itself |
 
 ## With more time
 

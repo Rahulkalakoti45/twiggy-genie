@@ -1,0 +1,40 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { REPO_URL } from "@/lib/site";
+
+export const metadata: Metadata = { title: "Privacy and terms · Twiggy Genie", description: "What Twiggy saves, who sees it, and how to delete it." };
+
+const SECTIONS: [string, string[]][] = [
+  ["This is a demo", [
+    "Twiggy Genie was built for a competition. The restaurants and dishes are made up, no food is delivered, and no money is taken.",
+    "The allergy information is made up too. Don’t use it to decide what is safe to eat in real life.",
+  ]],
+  ["What we save", [
+    "With an account: your email, name, diet, allergies, city, delivery address and usual budget. Your password is saved only as a hash, which can’t be turned back into the password. Please use a password you use nowhere else, and you don’t have to give a real address.",
+    "As a guest: only the diet, allergies, city and budget of the guest you picked.",
+    "For both: your cart, orders and chats, so they are still there when you come back.",
+  ]],
+  ["Who sees it", [
+    "Your chat messages, diet, allergies, city, budget and cart go to an AI company, Google or Groq, to write the replies. We don’t add your name, email or address. Google’s free service may use what it receives to improve its products, so don’t type anything private in the chat.",
+    "The site runs on Vercel and the database on Neon. If you connect your own AI, it can see your profile, cart and orders. We don’t sell data, and there are no ads and no analytics.",
+  ]],
+  ["Cookies", ["One cookie keeps you logged in for 30 days. There are no tracking cookies, so there is no cookie banner."]],
+  ["Delete your data", ["Click your diet at the top of the chat, then “Delete my account”. It removes your profile, cart, orders and chats from our database at once and can’t be undone. It works for guests too."]],
+];
+
+export default function Privacy() {
+  return (
+    <main className="mx-auto max-w-2xl px-5 py-10 sm:py-16">
+      <Link href="/" className="font-display text-3xl font-extrabold">Twiggy</Link>
+      <h1 className="mt-10 font-display text-5xl leading-none font-bold sm:text-6xl">Privacy and terms</h1>
+      {SECTIONS.map(([title, paragraphs]) => (
+        <section key={title} className="mt-10 space-y-3 text-lg leading-relaxed">
+          <h2 className="font-display text-3xl leading-none font-bold">{title}</h2>
+          {paragraphs.map((p) => <p key={p}>{p}</p>)}
+        </section>
+      ))}
+      <p className="mt-10 text-lg">Questions? <a href={`${REPO_URL}/issues`} className="font-semibold text-accent underline underline-offset-2">Ask on GitHub</a>. Issues there are public.</p>
+      <p className="mt-3 text-muted">Last changed on 24 December 2026</p>
+    </main>
+  );
+}

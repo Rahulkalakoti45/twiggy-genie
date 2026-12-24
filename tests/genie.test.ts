@@ -8,7 +8,7 @@ import { isBareReference, isVague, isYes, replyLanguage, statedAllergens, stated
 import { configuredModels, rateLimitWait, withFallback } from "../src/lib/genie/models";
 import { claimsAdded, matchingOptions, namesIn, optionsFor } from "../src/lib/genie/options";
 import { buildPrompt } from "../src/lib/genie/prompt";
-import { enforceLimit, forModel, unsafeItems } from "../src/lib/genie/tools";
+import { enforceLimit, forModel, historyForModel, unsafeItems } from "../src/lib/genie/tools";
 
 const user = (text: string): GenieMessage => ({ id: "u", role: "user", parts: [{ type: "text", text }] });
 const genie = (...parts: GenieMessage["parts"]): GenieMessage => ({ id: "a", role: "assistant", parts });
@@ -272,4 +272,17 @@ test("the prompt only mentions ask_user when the turn has it", () => {
   assert.doesNotMatch(prompt(false, false), /ask_user/);
   assert.match(prompt(false, true), /ON OFFER in Pune .*Chinese from ₹184/);
   assert.match(prompt(false, false), /NOT SOLD in Pune today: Biryani/);
+});
+
+test("the AI company never gets the user's name, email or address", () => {
+  const order = { total: 272, address: "12 Secret Street" };
+  const profile = { id: "1", email: "a@x.in", name: "Asha", address: "12 Secret Street", diet: "veg", allergens: ["egg"], city: "Pune", default_budget: 500 };
+  assert.deepEqual(forModel("get_profile", { ...profile }), { diet: "veg", allergens: ["egg"], city: "Pune", default_budget: 500 });
+  const history = historyForModel([{ id: "a", role: "assistant", parts: [
+    { type: "text", text: 'Dosa from Sweet Corner 85.\nTotal ₹272, about 20 min, to 12 Secret Street. Flat 3.\n\nShall I place this order?' },
+    { type: "dynamic-tool", toolName: "place_order", toolCallId: "t", state: "output-available", input: {}, output: order },
+  ] }]);
+  const seen = JSON.stringify([forModel("preview_order", order), forModel("track_order", order), forModel("list_orders", { orders: [order] }), history]);
+  assert.ok(!seen.includes("Secret") && !seen.includes("Flat 3"), seen);
+  assert.ok(seen.includes("Total ₹272, about 20 min.") && seen.includes("Shall I place this order?"));
 });

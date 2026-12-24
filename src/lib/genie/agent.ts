@@ -17,7 +17,7 @@ import { currentPortions, decide, isErrorOutput, newlyStated, statedProfile, tex
 import { replyLanguage } from "./intent";
 import { claimsAdded, matchingOptions, namedIn, namesIn, optionsFor } from "./options";
 import { buildPrompt } from "./prompt";
-import { connectTwiggy, type ToolOutput, type TurnRules, type Twiggy } from "./tools";
+import { connectTwiggy, historyForModel, type ToolOutput, type TurnRules, type Twiggy } from "./tools";
 
 const MAX_STEPS = 10;
 const HISTORY_MESSAGES = 12;
@@ -121,7 +121,7 @@ async function think(
   );
 
   const history = pruneMessages({
-    messages: await convertToModelMessages(messages.slice(-HISTORY_MESSAGES), { tools, ignoreIncompleteToolCalls: true }),
+    messages: await convertToModelMessages(historyForModel(messages.slice(-HISTORY_MESSAGES)), { tools, ignoreIncompleteToolCalls: true }),
     reasoning: "all",
     toolCalls: "before-last-3-messages", // the prompt carries the live cart, so old results are dead weight
   });

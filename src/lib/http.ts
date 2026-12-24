@@ -2,6 +2,7 @@ import { connection } from "next/server";
 import type { ZodType } from "zod";
 import { getUser, type User } from "./auth";
 import { CommerceError } from "./commerce/errors";
+import { apiCalls } from "./rate-limit";
 
 /** Consistent error shape for every API route: { error: { code, message } }. */
 function apiError(status: number, code: string, message: string, extra?: Record<string, unknown>) {
@@ -35,7 +36,9 @@ export function route<C>(handler: (req: Request, ctx: C) => Promise<unknown>) {
 export const withUser = <C>(handler: (user: User, req: Request, ctx: C) => Promise<unknown>) =>
   route<C>(async (req, ctx) => {
     const user = await getUser(req);
-    return user ? handler(user, req, ctx) : unauthorized();
+    if (!user) return unauthorized();
+    apiCalls.hit(user.id);
+    return handler(user, req, ctx);
   });
 
 /** Check a value against a schema. Throws a 400 that says which fields are wrong. */

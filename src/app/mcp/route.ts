@@ -9,6 +9,7 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { connection } from "next/server";
 import { getUser } from "@/lib/auth";
 import { createTwiggyServer } from "@/lib/mcp/server";
+import { apiCalls } from "@/lib/rate-limit";
 
 /** Browser-based MCP clients need CORS. "*" is safe: it never lets another site send our cookie. */
 const CORS = {
@@ -18,21 +19,23 @@ const CORS = {
   "Access-Control-Max-Age": "86400",
 };
 
-function unauthorized() {
-  return Response.json(
-    {
-      jsonrpc: "2.0",
-      error: { code: -32001, message: "Unauthorized: send 'Authorization: Bearer <token>'. Get a test token with POST /api/eval/token." },
-      id: null,
-    },
-    { status: 401, headers: { ...CORS, "WWW-Authenticate": 'Bearer realm="twiggy", error="invalid_token"' } },
-  );
-}
+const refuse = (status: number, code: number, message: string, headers = {}) =>
+  Response.json({ jsonrpc: "2.0", error: { code, message }, id: null }, { status, headers: { ...CORS, ...headers } });
+
+const unauthorized = () =>
+  refuse(401, -32001, "Unauthorized: send 'Authorization: Bearer <token>'. Get a test token with POST /api/eval/token.", {
+    "WWW-Authenticate": 'Bearer realm="twiggy", error="invalid_token"',
+  });
 
 export async function POST(req: Request): Promise<Response> {
   await connection(); // per-user, never prerendered or cached
   const user = await getUser(req);
   if (!user) return unauthorized();
+  try {
+    apiCalls.hit(user.id);
+  } catch (err) {
+    return refuse(429, -32000, (err as Error).message);
+  }
 
   const server = createTwiggyServer(user);
   const transport = new WebStandardStreamableHTTPServerTransport({

@@ -9,6 +9,7 @@ import { runTurn } from "@/lib/genie/agent";
 import { configuredModels, NoModelError, withFallback } from "@/lib/genie/models";
 import { createConversation, loadConversation, saveConversation } from "@/lib/genie/store";
 import { bodyOf, withUser } from "@/lib/http";
+import { chatMessages } from "@/lib/rate-limit";
 
 export const maxDuration = 120; // a turn may wait for a free LLM quota to refill
 
@@ -21,6 +22,7 @@ const notFound = () => new CommerceError("CONVERSATION_NOT_FOUND", "No such conv
 
 export const POST = withUser(async (user, req) => {
   const { conversation_id, message } = await bodyOf(req, chatSchema);
+  chatMessages.hit(user.id);
 
   let usedModel: string | undefined;
   let model;

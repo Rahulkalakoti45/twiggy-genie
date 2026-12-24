@@ -1,6 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { REPO_URL } from "@/lib/site";
 import { api, errorText } from "./api";
 import { Dialog } from "./dialogs";
 import { DishArt, Thali, tintOf } from "./dish-art";
@@ -150,7 +152,8 @@ export function Welcome() {
       <footer className="bg-accent text-white flex flex-wrap items-center justify-between gap-6 px-5 py-14 sm:px-10">
         <p className="font-display text-4xl font-bold">Hungry?</p>
         <div className="flex flex-wrap items-center gap-5">
-          <a href="https://github.com/Rahulkalakoti45/twiggy-genie" className="font-semibold underline underline-offset-4">Read the code</a>
+          <Link href="/privacy" className="font-semibold underline underline-offset-4">Privacy and terms</Link>
+          <a href={REPO_URL} className="font-semibold underline underline-offset-4">Read the code</a>
           <button onClick={() => { window.scrollTo({ top: 0 }); document.getElementById("craving")?.focus({ preventScroll: true }); }} className="btn bg-white px-6 py-3.5 text-lg text-ink hover:bg-ink hover:text-white">Start ordering</button>
         </div>
       </footer>
@@ -168,6 +171,7 @@ export function Welcome() {
             {form === "signup" && <ProfileFields />}
             {error && <p role="alert" className="text-sm font-medium text-chilli">{error}</p>}
             <button disabled={busy} className="btn btn-main w-full">{busy ? "One moment…" : form === "login" ? "Log in" : "Create account"}</button>
+            {form === "signup" && <p className="text-sm text-muted">This is a demo. See <Link href="/privacy" className="underline underline-offset-2">what we save</Link>.</p>}
             <p className="text-sm text-muted">
               {form === "login" ? "New here? " : "Already have an account? "}
               <button type="button" onClick={() => open(form === "login" ? "signup" : "login")} className="font-semibold text-accent underline underline-offset-2">

@@ -145,7 +145,7 @@ All routes except `/api/eval/token`, `/api/auth/*` and `/api/health` need `Autho
 | POST | `/api/auth/signup` · `/api/auth/login` · `/api/auth/logout` | Accounts |
 | POST | `/api/auth/demo` | Log the browser in as a fresh guest |
 | POST | `/api/auth/token` | New bearer token for the logged-in user (for MCP clients) |
-| GET / PATCH | `/api/me` | Read / update profile (diet, allergens, city, address, default budget) |
+| GET / PATCH / DELETE | `/api/me` | Read / update profile (diet, allergens, city, address, default budget) / delete the account with its orders and chats |
 | GET | `/api/restaurants` | Search: `query, cuisine, veg_only, max_price, min_rating, max_eta_minutes, min_spice, max_spice, diet, exclude_allergens=soy,egg, include_closed, sort=rating\|eta\|price, limit` |
 | GET | `/api/restaurants/:id/menu` | Full menu; each dish marked `allowed_for_you` with `blocked_reasons` |
 | GET / DELETE | `/api/cart` | View / empty cart |
@@ -179,10 +179,24 @@ All routes except `/api/eval/token`, `/api/auth/*` and `/api/health` need `Autho
 ## Tests
 
 ```bash
-npm test                                   # unit tests (guardrails, ETA, search, simulator, sanitizer, Genie's rules, model fallback, login limit)
+npm test                                   # unit tests (guardrails, ETA, search, simulator, sanitizer, Genie's rules, model fallback, rate limits, privacy)
 BASE_URL=http://localhost:3000 npm run smoke   # 29 end-to-end API checks (works against the live URL too)
 BASE_URL=http://localhost:3000 npm run smoke:mcp  # 31 checks through a real MCP client
 ```
+
+GitHub runs the types, lint, unit tests, build and both end-to-end checks on every push (`.github/workflows/check.yml`).
+
+## Security, privacy and running it
+
+- **Limits** (`429 TOO_MANY_REQUESTS`): 300 calls a minute per user, 20 chat messages a minute per user, 60 new accounts a minute per
+  address, and 15 minutes' wait after 10 wrong passwords.
+- **Passwords** are bcrypt hashes and tokens SHA-256 hashes. Every query is parameterised. A content security policy allows scripts only from our own site.
+- **The AI company** gets the chat, diet, allergies, city, budget and cart, but we never add the name, email or address. `/privacy` says so to users.
+- **If a release is bad:** in Vercel, *Deployments* → the last good one → *Promote* brings it back without a new build. The schema only ever adds
+  things (`IF NOT EXISTS`), so older code keeps working with it.
+- **If data is lost:** restaurants and dishes come back with `npm run db:setup`. Accounts and orders need Neon's point-in-time restore, which reaches back
+  only a short time on the free plan.
+- **To see what is wrong:** `/api/health` checks the app and the database, and Vercel's *Logs* show every request and error.
 
 ## Evals (M6)
 
@@ -251,3 +265,4 @@ $0.30/$2.50, Gemini 3.1 Flash-Lite $0.25/$1.50, GPT-OSS 120B on Groq $0.15/$0.60
 | 24 Dec | Claude Code | Eval script, judge and its tests, fixes for what failed | A prompt rule for the egg fried rice failure still failed 2 of 3 runs, so replaced it with a search hint and a button check in code |
 | 24 Dec | Claude Code | Chat screen: hidden-dish counts with reasons, picture answers, step line, and a light theme | Rejected the dark green look as not professional enough; asked for a cleaner one |
 | 24 Dec | Claude Code | Full check before release: architecture page, limit on wrong passwords, accessibility fixes | Chose an in-memory count over a new table: no database change, and its limits are written down |
+| 24 Dec | Claude Code | Compared the project with public launch checklists: rate limits, content security policy, account deletion, privacy page, 404 and error pages, share preview, GitHub checks | Left out what doesn't apply: cookie banner (one login cookie), refund policy (no payments), analytics |

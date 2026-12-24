@@ -281,3 +281,12 @@ not the whole city. A dish with two problems counts under both reasons, so the p
 
 **A light theme that takes its colour from the food.** The first light version was only white and grey and looked plain. Now one
 orange-red panel sits behind the plate, and `tintOf` gives each card a light background from the colours its dish is drawn with.
+
+**Rate limits in memory.** Four limits in `src/lib/rate-limit.ts`: calls, chat messages, new accounts, wrong passwords. Shared counting
+would need Redis or a database write per request. On Vercel each instance counts for itself, so the real limit can be higher than the
+number says. It still stops a simple loop from using up the free AI quota for everybody.
+
+**Found while writing the privacy page: the AI got more than it needs.** `get_profile` gave the model the email, and bills and orders the
+delivery address, also through the chat history. `forModel` and `historyForModel` now remove them, and a test checks it.
+
+**The README's test logins can't be deleted.** Their password is public, so one visitor could remove them for all the others.

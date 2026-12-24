@@ -94,6 +94,15 @@ export async function updateUser(id: string, changes: z.infer<typeof profileUpda
   return rows[0];
 }
 
+/** Deletes the user. The database removes their sessions, cart, orders and chats with them (ON DELETE CASCADE). */
+export async function deleteUser(user: User): Promise<void> {
+  // The README's logins are public, so one visitor could delete them for everybody else.
+  if (user.email.endsWith("@twiggy.example")) {
+    throw new CommerceError("SHARED_ACCOUNT", "This is a shared test account, so it can't be deleted", 403);
+  }
+  await query("DELETE FROM users WHERE id = $1", [user.id]);
+}
+
 /** Public view of a user: never includes the password hash. */
 export function publicUser(u: User) {
   return {

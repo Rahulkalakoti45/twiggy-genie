@@ -3,6 +3,7 @@
 import { createMCPClient } from "@ai-sdk/mcp";
 import { dynamicTool, jsonSchema, type ToolSet } from "ai";
 import { z } from "zod";
+import type { GenieMessage } from "./gate";
 import { checkDish, type DishFacts, type Profile } from "../commerce/guardrails";
 
 /** What the user asked for in this chat. Enforced here, in code, on every tool call. */
@@ -161,6 +162,20 @@ const dish = (d: any) => ({
   ...(d.allergens?.length && { allergens: d.allergens }),
 });
 
+/** The LLM runs at another company. It doesn't need the user's name, email or address to pick food. */
+const withoutAddress = ({ address: _address, ...rest }: any) => rest; // eslint-disable-line @typescript-eslint/no-unused-vars
+
+/** Earlier turns also hold the address: in the bill's text, and in orders placed by code (not one of the model's tools). */
+export const historyForModel = (messages: GenieMessage[]): GenieMessage[] =>
+  messages.map((m) => m.role === "user" ? m : {
+    ...m,
+    parts: m.parts.map((p) => {
+      if (p.type === "text") return { ...p, text: p.text.replace(/^(Total ₹.*? min), to .*$/m, "$1.") };
+      if (p.type === "dynamic-tool" && p.toolName === "place_order" && p.state === "output-available") return { ...p, output: withoutAddress(p.output) };
+      return p;
+    }),
+  });
+
 export function forModel(tool: string, out: any): unknown {
   if (!out || out.error) return out;
   switch (tool) {
@@ -181,9 +196,13 @@ export function forModel(tool: string, out: any): unknown {
     case "preview_order": {
       // The model never sees a confirmation id, so it can't leak or misuse one.
       const { confirmation_id: _id, next_step: _next, expires_at: _exp, ...rest } = out; // eslint-disable-line @typescript-eslint/no-unused-vars
-      return rest;
+      return withoutAddress(rest);
     }
+    case "get_profile":
+      return { diet: out.diet, allergens: out.allergens, city: out.city, default_budget: out.default_budget };
+    case "list_orders":
+      return { ...out, orders: out.orders.map(withoutAddress) };
     default:
-      return out;
+      return withoutAddress(out);
   }
 }

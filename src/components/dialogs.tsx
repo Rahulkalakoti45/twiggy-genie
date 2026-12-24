@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { api, errorText, type PublicUser } from "./api";
 import { ProfileFields, readProfile } from "./profile-fields";
@@ -19,6 +20,7 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
 
 export function ProfileDialog({ user, onSaved, onClose }: { user: PublicUser; onSaved: (u: PublicUser) => void; onClose: () => void }) {
   const [error, setError] = useState("");
+  const [asking, setAsking] = useState(false); // deleting takes a second click
 
   async function save(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -41,6 +43,17 @@ export function ProfileDialog({ user, onSaved, onClose }: { user: PublicUser; on
     window.location.reload();
   }
 
+  async function deleteAccount() {
+    if (!asking) return setAsking(true);
+    try {
+      await api("/api/me", "DELETE");
+      window.location.reload();
+    } catch (err) {
+      setError(errorText(err));
+      setAsking(false);
+    }
+  }
+
   return (
     <Dialog title="Your profile" onClose={onClose}>
       <form onSubmit={save} className="space-y-4">
@@ -51,6 +64,12 @@ export function ProfileDialog({ user, onSaved, onClose }: { user: PublicUser; on
         <div className="flex justify-between gap-3">
           <button type="button" onClick={logout} className="btn btn-quiet">Log out</button>
           <button className="btn btn-main">Save profile</button>
+        </div>
+        <div className="flex flex-wrap justify-between gap-3 border-t border-line pt-4 text-sm">
+          <button type="button" onClick={deleteAccount} className="font-semibold text-chilli underline underline-offset-2">
+            {asking ? "Yes, delete my account, orders and chats for good" : "Delete my account"}
+          </button>
+          <Link href="/privacy" className="underline underline-offset-2">Privacy and terms</Link>
         </div>
       </form>
     </Dialog>
