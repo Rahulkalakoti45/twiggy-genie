@@ -13,8 +13,9 @@ import type { User } from "../auth";
 import { viewCart } from "../commerce/cart";
 import { cuisinesFor } from "../commerce/catalog";
 import { HIGH_VALUE_THRESHOLD } from "../commerce/guardrails";
-import { decide, isErrorOutput, newlyStated, statedProfile, textOf, type CartView, type ConfirmRequest, type GenieMessage, type OrderView, type TurnMetadata } from "./gate";
+import { currentPortions, decide, isErrorOutput, newlyStated, statedProfile, textOf, type CartView, type ConfirmRequest, type GenieMessage, type OrderView, type TurnMetadata } from "./gate";
 import { replyLanguage } from "./intent";
+import { claimsAdded, matchingOptions, namedIn, namesIn, optionsFor } from "./options";
 import { buildPrompt } from "./prompt";
 import { connectTwiggy, type ToolOutput, type TurnRules, type Twiggy } from "./tools";
 
@@ -64,6 +65,7 @@ export function runTurn(input: TurnInput) {
           limit: decision.kind === "agent" ? decision.limit : null,
           limitIsFirm: decision.kind === "agent" && decision.limitIsFirm,
           stated: statedProfile(input.history, input.text),
+          portions: currentPortions(input.history, input.text),
         };
 
         if (decision.kind === "reconfirm_amount") {
@@ -159,15 +161,23 @@ async function think(
   const last = steps.at(-1);
   const preview = last?.toolResults.find((r) => r.toolName === "preview_order")?.output as ToolOutput | undefined;
   const asked = last?.toolCalls.find((c) => c.toolName === "ask_user")?.input as { question?: string; options?: string[] } | undefined;
+  const names = [...cuisines, ...namesIn(steps.flatMap((s) => s.toolResults.map((r) => r.output as ToolOutput)))];
   if (preview && !isErrorOutput(preview)) {
     const note = (last?.toolCalls.find((c) => c.toolName === "preview_order")?.input as { note?: string } | undefined)?.note?.trim();
     if (note) say(writer, note);
     showPreview(writer, preview);
   } else if (asked?.question) {
     say(writer, asked.question);
-    writer.write({ type: "data-asked", data: { question: asked.question, options: asked.options ?? [] } });
+    writer.write({ type: "data-asked", data: { question: asked.question, options: decision.mustAsk ? asked.options ?? [] : matchingOptions(asked.question, asked.options ?? [], names) } });
   } else if (!last?.text.trim()) {
     say(writer, "I couldn't find a good match for that. Could you try a different dish, price or cuisine?");
+  } else if (claimsAdded(last.text) && !calls.some((c) => c.toolName === "add_to_cart" || c.toolName === "update_cart_item")) {
+    const question = "It isn't in your cart yet, though. Shall I add it?";
+    say(writer, question);
+    writer.write({ type: "data-asked", data: { question, options: namedIn(last.text, names) } });
+  } else {
+    const options = optionsFor(last.text, names, rules.limit);
+    if (options) writer.write({ type: "data-asked", data: { question: last.text, options } });
   }
 }
 

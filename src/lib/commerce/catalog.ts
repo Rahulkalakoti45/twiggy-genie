@@ -276,6 +276,21 @@ export function nameOnlyHint(results: { name: string; cuisine: string; top_dishe
   return `"${onlyInNames.join(" ")}" matched only the restaurant's name, not its food. If the user wants that food rather than this restaurant, it isn't available: say so.`;
 }
 
+/**
+ * "Egg fried rice" with an egg allergy: the dish exists but is blocked. Find the closest safe one by dropping
+ * words from the front, because dish names end with what the dish is ("fried rice"), and tell the assistant.
+ */
+export function blockedHint(restaurants: Restaurant[], dishes: Dish[], profile: Profile, at: Located, f: SearchInput): string | null {
+  const words = (f.query ?? "").split(/\s+/).filter(Boolean);
+  for (let i = 1; i < words.length; i++) {
+    const near = matchCatalogue(restaurants, dishes, profile, at, { ...f, query: words.slice(i).join(" "), limit: 3 }, false);
+    if (!near.count) continue;
+    const names = near.restaurants.map((r) => `${r.top_dishes[0].name} (${r.top_dishes[0].id}, ₹${r.top_dishes[0].price}, ${r.name})`);
+    return `"${f.query}" is on menus here, but the user's diet or allergens block it: say so. Closest safe dishes: ${names.join(", ")}.`;
+  }
+  return null;
+}
+
 export async function searchRestaurants(user: User, raw: SearchInput) {
   const input = wordsToFilters(raw);
   const city = input.city ? normalizeCity(input.city) : user.city;
@@ -293,7 +308,7 @@ export async function searchRestaurants(user: User, raw: SearchInput) {
     filters_applied: { ...input, diet: input.diet ?? user.diet, allergens: [...new Set([...user.allergens, ...(input.exclude_allergens ?? [])])] },
     ...found,
     ...(nameOnly && { hint: nameOnly }),
-    ...(found.count === 0 && { hint: noMatchHint(restaurants, input.query, listCuisines(cheapestByCuisine(everything().restaurants))) }),
+    ...(found.count === 0 && { hint: (found.excluded_dishes_for_your_profile > 0 && blockedHint(restaurants, dishes, user, user, input)) || noMatchHint(restaurants, input.query, listCuisines(cheapestByCuisine(everything().restaurants))) }),
   };
 }
 

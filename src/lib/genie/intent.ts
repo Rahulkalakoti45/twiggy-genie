@@ -71,6 +71,23 @@ export function statedLimit(text: string): number | null | undefined {
   return n > 0 ? n : undefined;
 }
 
+// ---------- how many ----------
+
+const NUMBERS = ["two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+const COUNT = String.raw`(\d{1,2}|${NUMBERS.join("|")})`;
+const NOT_A_COUNT = String.raw`(?!\s*(?:rs|rupees|min|mins|minute|minutes|km|kms|hour|hours|hr|hrs|am|pm|star|stars|cal|kcal|ke|se|tak|or less|max)\b)`;
+const PORTIONS = new RegExp(String.raw`(?:^|\bfor |\border |\bget (?:me |us )?|\bmake it |\bwant |, ?|\band )${COUNT}\b(?!,?\d)${NOT_A_COUNT}`, "gi");
+
+/** "10 paneer biryanis", "biryani for two" → how many. Null if not said, or if several counts are ("2 dosas and 3 idlis"). */
+export function statedPortions(text: string): number | null {
+  const found = [...text.matchAll(PORTIONS)].map((m) => (/\d/.test(m[1]) ? Number(m[1]) : NUMBERS.indexOf(m[1].toLowerCase()) + 2));
+  return found.length === 1 && found[0] > 0 ? found[0] : null;
+}
+
+/** A plain agreement to what was just proposed. Wider than isYes, and never enough to place an order. */
+export const agrees = (text: string) =>
+  isYes(text) || (has(text, /^(yes|yeah|yep|ok|okay|sure|fine|haan|go (ahead|with|for)|thats fine|theek hai)\b/) && !has(text, /\b(no|not|nahi|dont|but|under|below)\b/));
+
 /** "show me the final bill", "checkout": code can answer this without the LLM. */
 export const wantsBill = (text: string) =>
   has(text, /^(please )?(show (me )?)?(the |my )?(final )?(bill|checkout|check out|review (my |the )?order)( please)?$/);

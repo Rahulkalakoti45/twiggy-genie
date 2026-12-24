@@ -89,8 +89,10 @@ Code, not the model, makes these decisions (`src/lib/genie/gate.ts`):
 - **Above ₹2,000.** The first yes gets a second question; only the second yes places the order.
 - **Ask or act.** Nothing concrete to go on ("something nice", or "make it two" with an empty cart) → it
   must ask. Anything concrete → the model acts, and it can't ask two questions in a row.
+- **Buttons.** If the model writes a question without buttons, or with buttons about something else, code adds the ones it named.
+- **Quantity.** "10 biryanis" stays 10 when the dish has to be replaced.
 - **"Under 300".** A preview above the total the user stated is sent back to the model to fix.
-  Asking for more later ("make it two") is allowed, but the bill points out that it's above that total.
+  Asking for more later ("make it two"), or saying yes to a dearer dish, is allowed, but the bill points out that it's above that total.
 - **Allergies and diet said in chat.** "I'm allergic to soy" applies to every search, menu, cart and preview for
   the rest of the chat, even if it isn't in the profile. It can only make the rules stricter.
 - **Cancelling.** `cancel_order` is only available when the user's message is about cancelling.
@@ -164,6 +166,37 @@ BASE_URL=http://localhost:3000 npm run smoke   # 29 end-to-end API checks (works
 BASE_URL=http://localhost:3000 npm run smoke:mcp  # 31 checks through a real MCP client
 ```
 
+## Evals (M6)
+
+All 40 requests from `data/intents.json` run through Genie end to end: a fresh user each, a scripted person who answers its
+questions and says "yes" to the bill, and a real order at the end. The judge (`evals/judge.ts`) looks up every dish that was in
+the cart or the order in the raw dataset, so it doesn't rely on Genie's words, on our own guardrails, or on another LLM.
+
+| 24 Dec | Before (live site) | After the fixes (localhost) |
+|---|---|---|
+| **Task success** | 38 / 40 (95%) | **40 / 40 (100%)** |
+| **Constraint violations** (diet, allergen, stated limit, order without a yes) | 0 | **0** |
+| Orders placed | 33 | 33 (the other 7: 6 should only get a question, 1 has nothing safe under its limit) |
+| Tool calls per intent | 4.2 | 4.3 |
+| Latency of an AI turn | median 3.2 s, p90 7.0 s | median 3.7 s, p90 6.9 s |
+| Cost per intent | ₹0 on free tiers, about ₹0.30 at paid prices | the same |
+| AI replies that left the user without buttons or a bill | 11 of 57 | 1 of 58 |
+
+What failed: "egg fried rice" with an egg allergy got Kung Pao Chicken although an egg-free fried rice was on the menu, and
+"order from Spice House 7" (it doesn't exist) ended in an order from a place Genie had never suggested. What we changed, and which
+first fix didn't work, is in `DECISIONS.md` (24 Dec). These are single runs, and an LLM varies: failing cases were repeated three times.
+"Success" is strict: the wrong quantity, a silent swap or an untrue "I've added it" all fail.
+
+```bash
+npm run eval                                 # all 40 on localhost, about 13 minutes (paced for free LLM limits)
+npm run eval -- --ids 12,12,12 --name try    # one case, three times
+BASE_URL=https://twiggy-genie-umber.vercel.app npm run eval -- --name live
+npx tsx evals/show.ts after 5,12             # read the saved conversations
+```
+
+Every conversation is saved in `evals/results/`. Cost uses list prices per million tokens (input/output): Gemini 3.5 Flash-Lite
+$0.30/$2.50, Gemini 3.1 Flash-Lite $0.25/$1.50, GPT-OSS 120B on Groq $0.15/$0.60, at ₹90 per dollar.
+
 ## Feature status
 
 | Feature | Status |
@@ -171,7 +204,7 @@ BASE_URL=http://localhost:3000 npm run smoke:mcp  # 31 checks through a real MCP
 | M1 auth + profile · M2 commerce API · M3 MCP server | ✅ |
 | M4 Genie agent: web chat, tool calls, live cart, preview and yes | ✅ |
 | M5 guardrails in code, for the saved profile and for allergies said in chat | ✅ |
-| M6 evals | ⏳ |
+| M6 evals: 40 requests end to end, judged against the raw dataset | ✅ |
 | G1 streaming + visible tool trace · G3 live order tracking (SSE) | ✅ |
 | G2 preference memory | 🟡 an allergy said in chat can be saved to the profile in one click |
 | Hinglish (bonus) | ✅ |
@@ -193,3 +226,5 @@ BASE_URL=http://localhost:3000 npm run smoke:mcp  # 31 checks through a real MCP
 | 22 Dec | Claude Code | Genie agent, chat API, model fallback, tests | Took `place_order` away from the model; found in testing that free LLM quotas run out mid-chat, so added a fallback chain and compact tool results |
 | 23 Dec | Claude Code | Web app, chat-only allergy rules, live tracking, retry when rate-limited | Made the stated limit a warning when the user later asks for more; moved "spicy" handling from the prompt to the server so every MCP client benefits |
 | 23 Dec | Claude Code | Redesigned the web app: drawn dishes, the cart as a thali, dish cards, bill card, moving scooter, an opening page that reacts to typing, petals on ordering | Rejected the first, plainer design and asked for a stronger one |
+| 23 Dec | Claude Code | Audit of the whole project, then a real order from the Claude app | Fixed what it showed: a "nuts" allergy missed peanuts, `GET /mcp` answered 200, deliveries looked wrong because they are simulated |
+| 24 Dec | Claude Code | Eval script, judge and its tests, fixes for what failed | A prompt rule for the egg fried rice failure still failed 2 of 3 runs, so replaced it with a search hint and a button check in code |

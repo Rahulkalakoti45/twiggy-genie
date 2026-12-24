@@ -3,9 +3,10 @@ import { test } from "node:test";
 import type { LanguageModelV4 } from "@ai-sdk/provider";
 import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
-import { decide, newlyStated, statedProfile, type ConfirmRequest, type GenieMessage } from "../src/lib/genie/gate";
-import { isBareReference, isVague, isYes, replyLanguage, statedAllergens, statedDiet, statedLimit, wantsCancel } from "../src/lib/genie/intent";
+import { currentPortions, decide, newlyStated, statedProfile, type ConfirmRequest, type GenieMessage } from "../src/lib/genie/gate";
+import { isBareReference, isVague, isYes, replyLanguage, statedAllergens, statedDiet, statedLimit, statedPortions, wantsCancel } from "../src/lib/genie/intent";
 import { configuredModels, rateLimitWait, withFallback } from "../src/lib/genie/models";
+import { claimsAdded, matchingOptions, namesIn, optionsFor } from "../src/lib/genie/options";
 import { buildPrompt } from "../src/lib/genie/prompt";
 import { enforceLimit, forModel, unsafeItems } from "../src/lib/genie/tools";
 
@@ -88,6 +89,51 @@ test("the stated limit is remembered, replaced and enforced on previews", () => 
   assert.deepEqual(enforceLimit({ total: 544 }, 300, false), { total: 544, over_stated_limit: 300 });
   const twice = decide([user("dinner under 300"), confirm()], "make it two", false);
   assert.ok(twice.kind === "agent" && !twice.limitIsFirm);
+});
+
+test("agreeing to go over the limit ends the discussion, but still isn't an order", () => {
+  const over = [user("dessert under 150"), genie({ type: "text", text: "South Indian starts at ₹184, over your ₹150. Go ahead?" })];
+  const firm = (h: GenieMessage[], t: string) => { const d = decide(h, t, false); return d.kind === "agent" ? d.limitIsFirm : d.kind; };
+  assert.equal(firm(over, "yes"), false);
+  assert.equal(firm(over, "okay, go with that"), false);
+  assert.equal(firm(over, "No, stay under ₹150"), true);
+  assert.equal(firm(over, "ok but under 150 please"), true);
+  assert.equal(firm([user("dessert under 150"), genie({ type: "text", text: "Pani Puri is ₹136. Want it?" })], "yes"), true, "nothing over the limit was proposed");
+});
+
+test("the number of portions is read from the text and survives a change of dish", () => {
+  const cases: [string, number | null][] = [
+    ["order 10 paneer biryanis for the office", 10], ["chicken biryani for two", 2], ["2 dosas", 2], ["make it three", 3],
+    ["Paneer butter masala then, 10 portions", 10], ["dinner for 4 people under 900", 4],
+    ["order from Spice House 7, whatever they recommend", null], ["something spicy under 300 that arrives in 30 minutes", null],
+    ["2 dosas and 3 idlis", null], ["order 300 ke andar", null], ["get me 30 min delivery", null], ["masala dosa", null],
+  ];
+  for (const [text, n] of cases) assert.equal(statedPortions(text), n, text);
+  const history = [user("order 10 paneer biryanis"), genie({ type: "text", text: "No biryani here. North Indian?" })];
+  assert.equal(currentPortions(history, "North Indian"), 10);
+});
+
+test("a question written as plain text gets buttons from the names it mentions", () => {
+  const known = ["Chinese", "North Indian", "Masala Dosa", "Mysore Masala Dosa"];
+  assert.deepEqual(optionsFor("No biryani here. North Indian or Chinese instead?", known, null), ["North Indian", "Chinese"]);
+  assert.deepEqual(optionsFor("How about a Mysore Masala Dosa?", known, null), ["Mysore Masala Dosa"]);
+  assert.deepEqual(optionsFor("It's ₹184, okay?", known, 150), ["Yes, go ahead", "No, stay under ₹150"]);
+  assert.equal(optionsFor("Your order is on the way.", known, null), null);
+  assert.deepEqual(namesIn([{ restaurants: [{ name: "Cafe 1", top_dishes: [{ name: "Idli Sambar (Large)" }] }] }]), ["Cafe 1", "Idli Sambar"]);
+});
+
+test("buttons that don't fit the question are replaced by what the question names", () => {
+  const known = ["Chinese", "South Indian", "Schezwan Fried Rice"];
+  assert.deepEqual(matchingOptions("Would you like Schezwan Fried Rice instead?", ["South Indian", "Chinese"], known), ["Schezwan Fried Rice"]);
+  assert.deepEqual(matchingOptions("Schezwan Fried Rice instead?", ["Schezwan Fried Rice (Combo)"], known), ["Schezwan Fried Rice (Combo)"]);
+  assert.deepEqual(matchingOptions("What are you in the mood for?", ["Something light"], known), ["Something light"]);
+  assert.deepEqual(namesIn([{ hint: "Similar names: Dosa Junction 7 (R007), Spice Point 50 (R050, closed now), Spice Kitchen 79 (R079)." }]), ["Dosa Junction 7", "Spice Kitchen 79"]);
+  assert.deepEqual(namesIn([{ hint: "Closest safe dishes: Schezwan Fried Rice (Combo) (D2989, ₹184, Urban Point 120)." }]), ["Schezwan Fried Rice"]);
+});
+
+test("a claim to have added something is recognised, so code can check it", () => {
+  assert.equal(claimsAdded("Egg is blocked. I've added the Schezwan Fried Rice instead."), true);
+  assert.equal(claimsAdded("Shall I add the dosa?"), false);
 });
 
 test("cancel_order is unlocked only by a message about cancelling", () => {

@@ -6,7 +6,8 @@ import type { viewCart } from "../commerce/cart";
 import type { Profile } from "../commerce/guardrails";
 import type { getOrder } from "../commerce/orders";
 import type { Diet } from "../validation";
-import { isBareReference, isVague, isYes, statedAllergens, statedDiet, statedLimit, wantsBill, wantsCancel } from "./intent";
+import { agrees, isBareReference, isVague, isYes, statedAllergens, statedDiet, statedLimit, statedPortions, wantsBill, wantsCancel } from "./intent";
+import { mentionsMoreThan } from "./options";
 
 /** Written by our code (never by the model) when it asks "shall I place this order?". */
 export type ConfirmRequest = {
@@ -72,29 +73,39 @@ export function decide(history: GenieMessage[], text: string, cartEmpty: boolean
   // At most one clarifying question in a row: after an answer, however vague, we act.
   const justAsked = !!previous?.parts.some((p) => p.type === "data-asked");
   const nothingToGoOn = (isVague(text) && cartEmpty) || (isBareReference(text) && cartEmpty && history.length === 0);
+  const limit = currentLimit(history, text);
+  // "It's ₹184, over your ₹150. Go ahead?" "Yes": that settles it. The bill still points out the total.
+  const agreedToGoOver = limit !== null && !!previous && mentionsMoreThan(textOf(previous), limit) && agrees(text);
   return {
     kind: "agent",
     mustAsk: nothingToGoOn && !justAsked,
     mayAsk: !justAsked,
     mayCancel: wantsCancel(text),
-    limit: currentLimit(history, text),
+    limit,
     // "under 300", then "make it two": the newer request wins, so warn about 300 instead of refusing.
-    limitIsFirm: !isBareReference(text),
+    limitIsFirm: !isBareReference(text) && !agreedToGoOver,
   };
 }
 
-/** The latest total limit the user stated since their last placed order. */
-export function currentLimit(history: GenieMessage[], text: string): number | null {
-  const now = statedLimit(text);
+/** The latest value `read` finds in the user's messages since their last placed order. undefined = nothing said. */
+function latest<T>(history: GenieMessage[], text: string, read: (text: string) => T | undefined): T | undefined {
+  const now = read(text);
   if (now !== undefined) return now;
   for (const m of [...history].reverse()) {
-    if (m.parts.some((p) => p.type === "dynamic-tool" && p.toolName === "place_order" && p.state === "output-available" && !isErrorOutput(p.output))) return null;
+    if (m.parts.some((p) => p.type === "dynamic-tool" && p.toolName === "place_order" && p.state === "output-available" && !isErrorOutput(p.output))) return undefined;
     if (m.role !== "user") continue;
-    const limit = statedLimit(textOf(m));
-    if (limit !== undefined) return limit;
+    const said = read(textOf(m));
+    if (said !== undefined) return said;
   }
-  return null;
+  return undefined;
 }
+
+/** The latest total limit the user stated since their last placed order. */
+export const currentLimit = (history: GenieMessage[], text: string): number | null => latest(history, text, statedLimit) ?? null;
+
+/** How many portions they asked for. It outlives a change of dish: "10 biryanis" → "we have no biryani" → "paneer then". */
+export const currentPortions = (history: GenieMessage[], text: string): number | null =>
+  latest(history, text, (t) => statedPortions(t) ?? undefined) ?? null;
 
 const STRICTNESS: Diet[] = ["nonveg", "eggetarian", "veg", "jain"];
 

@@ -4,7 +4,7 @@ import type { CartView } from "./gate";
 import type { TurnRules } from "./tools";
 
 /** Rebuilt every turn, so the model always sees the real cart and not its memory of it. */
-export function buildPrompt(user: User, cart: CartView, { limit, limitIsFirm, stated }: TurnRules, language: string, { mustAsk, mayAsk }: { mustAsk: boolean; mayAsk: boolean }, { offers, notSold }: OnOffer, now = new Date()): string {
+export function buildPrompt(user: User, cart: CartView, { limit, limitIsFirm, stated, portions }: TurnRules, language: string, { mustAsk, mayAsk }: { mustAsk: boolean; mayAsk: boolean }, { offers, notSold }: OnOffer, now = new Date()): string {
   const time = now.toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit" });
   const cartText = cart.empty
     ? "empty"
@@ -25,7 +25,7 @@ If they want food that is NOT SOLD, don't search for it: call ask_user at once, 
 USER: diet ${user.diet}; allergens ${user.allergens.join(", ") || "none"}; city ${user.city}; usual budget ₹${user.default_budget}. Time now: ${time} IST.
 CART: ${cartText}
 ON OFFER in ${user.city} (open now, safe for this user, cheapest dish): ${listCuisines(offers) || "nothing"}.
-${notSold.length ? `NOT SOLD in ${user.city} today: ${notSold.join(", ")}.\n` : ""}${limit === null ? "" : `LIMIT: the user said the total must not exceed ₹${limit}.${limitIsFirm ? "" : " They now asked for more, so do what they ask; the app will point out the total."}\n`}${alsoAvoid ? `ALSO SAID IN THIS CHAT (the tools enforce it): avoid ${alsoAvoid}.\n` : ""}
+${notSold.length ? `NOT SOLD in ${user.city} today: ${notSold.join(", ")}.\n` : ""}${limit === null ? "" : `LIMIT: the user said the total must not exceed ₹${limit}.${limitIsFirm ? "" : " They have since asked for more or agreed to go over it, so do what they ask; the app will point out the total."}\n`}${portions ? `PORTIONS: the user asked for ${portions}. If that dish is replaced by another one, order ${portions} of the replacement.\n` : ""}${alsoAvoid ? `ALSO SAID IN THIS CHAT (the tools enforce it): avoid ${alsoAvoid}.\n` : ""}
 ${askOrAct}
 
 HOW TO WORK
@@ -35,7 +35,8 @@ HOW TO WORK
 - "Spicy" means min_spice 3; "light" or "mild" means max_spice 2. "In 30 minutes" means max_eta_minutes 30. "For two" means quantity 2.
 - "Make it two" → update_cart_item on the dish in CART. "Swap X" → add the new dish, then set the old one to 0. Then preview_order again.
 - After any cart change that the user wants to buy, call preview_order. The app itself shows the preview and asks for the final yes. Never say an order is placed, and never ask for the yes yourself.
-- If the user wants something their diet or allergens block, say so plainly and offer a safe alternative from the results. Don't add the alternative until they agree.
+- If the user wants something their diet or allergens block, first search for the same kind of dish without that ingredient (butter chicken for a vegetarian → "butter masala"). Say plainly what is blocked and offer that dish by name, not just a cuisine. Don't add the alternative until they agree.
+- If the user accepts your suggestion, order exactly the dish or restaurant you suggested.
 - If the user names a restaurant that the search can't find, say it isn't on Twiggy (or is closed), name one or two similar ones, and stop. Never order from a different restaurant than the one they named.
 - If a request is only a question ("what's good here?", "where is my order?"), answer it without changing the cart.
 - Only state dishes, prices and times that a tool returned.

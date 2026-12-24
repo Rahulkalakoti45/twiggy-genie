@@ -1,36 +1,18 @@
 // Talk to Genie from the terminal, with every tool call printed. Uses real LLM quota.
 // Usage:  npm run chat -- '{"diet":"veg","allergens":[],"city":"Pune","budget":400}' "paneer biryani" "make it two" "yes"
 // (BASE_URL=https://… to talk to the live site)
-import { DefaultChatTransport, readUIMessageStream, type UIMessageChunk } from "ai";
-import type { GenieMessage } from "../src/lib/genie/gate";
-
-const BASE = (process.env.BASE_URL ?? "http://localhost:3000").replace(/\/$/, "");
-
-class Transport extends DefaultChatTransport<GenieMessage> {
-  parse(body: ReadableStream<Uint8Array<ArrayBuffer>>): ReadableStream<UIMessageChunk> {
-    return this.processResponseStream(body);
-  }
-}
+import { chat, evalToken } from "./genie-client";
 
 async function main() {
   const [profile, ...turns] = process.argv.slice(2);
-  const { token } = await (await fetch(`${BASE}/api/eval/token`, {
-    method: "POST", headers: { "content-type": "application/json" }, body: profile,
-  })).json();
+  const token = await evalToken(JSON.parse(profile));
 
   let conversation_id: string | null = null;
   for (const message of turns) {
     console.log(`\n🧑 ${message}`);
-    const res: Response = await fetch(`${BASE}/api/chat`, {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
-      body: JSON.stringify({ conversation_id, message }),
-    });
-    if (!res.ok) throw new Error(`${res.status} ${await res.text()}`);
-    conversation_id = res.headers.get("x-conversation-id");
-
-    let reply: GenieMessage | undefined;
-    for await (const m of readUIMessageStream<GenieMessage>({ stream: new Transport().parse(res.body!) as never })) reply = m;
+    const answer = await chat(token, conversation_id, message);
+    conversation_id = answer.conversation_id;
+    const reply = answer.reply;
     for (const p of reply?.parts ?? []) {
       if (p.type === "dynamic-tool") {
         const out = JSON.stringify("output" in p ? p.output : p.state) ?? "";

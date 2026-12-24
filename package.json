@@ -14,6 +14,7 @@
     "smoke": "tsx scripts/smoke.ts",
     "smoke:mcp": "tsx scripts/mcp-smoke.ts",
     "chat": "tsx scripts/chat.ts",
+    "eval": "tsx evals/run.ts",
     "demo:users": "tsx scripts/demo-users.ts"
   },
   "dependencies": {

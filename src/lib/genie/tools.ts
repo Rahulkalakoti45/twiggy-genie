@@ -6,7 +6,7 @@ import { z } from "zod";
 import { checkDish, type DishFacts, type Profile } from "../commerce/guardrails";
 
 /** What the user asked for in this chat. Enforced here, in code, on every tool call. */
-export type TurnRules = { limit: number | null; limitIsFirm: boolean; stated: Profile };
+export type TurnRules = { limit: number | null; limitIsFirm: boolean; stated: Profile; portions?: number | null };
 /** Answers offered when the user gave nothing to go on, next to the cuisines their city really has. */
 const STARTERS = ["Something spicy", "Something light", "Under ₹200", "Ready in 30 minutes"];
 

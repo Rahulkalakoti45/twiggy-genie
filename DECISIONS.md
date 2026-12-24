@@ -233,3 +233,35 @@ my order?", Claude said a 20-minute order delivered in 4 minutes "may have been 
 a refund. It was right to be suspicious: only our own docs said that delivery is simulated. Every order now carries a
 `simulation_note`. The same session showed that "dosa" also returned the parathas of "Dosa Junction 97", so search now
 matches food first and uses restaurant names only when no food matches. Lesson: test with a client you didn't write.
+
+## 24 Dec: evals
+
+**The judge doesn't trust Genie or our server.** `evals/run.ts` talks to Genie over HTTP as a fresh user, with a scripted
+person who answers questions and says "yes" to the bill. `evals/judge.ts` then looks up every dish id that was ever in the
+cart or in an order in the raw `data/*.json`. If our guardrails had a bug, a judge that used the same guardrails would have
+the same bug. No LLM does the judging, so the same conversation always gets the same verdict.
+
+**The judge is tested with bad runs.** `tests/evals.test.ts` feeds it an unsafe dish, a missing yes, a single yes above
+₹2,000 and a silent swap, and checks that each is caught. An eval that can't fail proves nothing.
+
+**What counts as success.** The dataset's `expect`, plus: the user really gets an order, it is the food they asked for if the
+city sells it, and if not, Genie says so first. 6 of the 40 requests can't be met literally for a reason other than an allergy
+(#5, #15, #20, #29, #34: nobody in that city sells the food; #6: the restaurant doesn't exist). In Hyderabad nothing safe costs under ₹150, so there the right result is no order.
+
+**The failure to talk about: "egg fried rice" with an egg allergy (#12).** Safe, but wrong: the user got Kung Pao Chicken
+although an egg-free Schezwan Fried Rice was on the menu.
+1. First fix, a prompt rule ("look for the same kind of dish first"): still failed 2 out of 3 runs.
+2. The saved conversations showed two causes. Our search only said "nothing matches", so the model had to guess. And once it asked
+   about Schezwan Fried Rice but gave the buttons "South Indian, Biryani, Chinese".
+3. The fix that worked is code. `blockedHint` makes search say that the dish is blocked and name the closest safe one, for every
+   MCP client. `matchingOptions` replaces buttons that have nothing to do with the question. 3 out of 3 after that.
+
+Lesson: run a failing case several times. One pass after a prompt change would have looked like a fix.
+
+**Also found by reading the conversations, not the score.** (1) Asked for 10 portions and told there's no biryani, Genie ordered 1
+of the replacement. `currentPortions` now carries the number over. (2) "It's ₹184, over your ₹150, okay?" "Yes" led to the same
+question again, forever, because our own limit check never learned about the yes. (3) Genie said "I've added it" with an empty cart.
+Code now checks that claim, and the judge counts it as a failure.
+
+**The scripted user spaces out its messages.** Free tiers allow a few calls a minute, so a full run takes about 13 minutes.
+Without the pauses we would measure Google's rate limit instead of Genie.

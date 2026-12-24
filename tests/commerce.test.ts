@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { distanceKm, etaMinutes, travelMinutes } from "../src/lib/commerce/eta";
 import { checkDish, dietAllows } from "../src/lib/commerce/guardrails";
-import { cheapestByCuisine, filterCatalogue, listCuisines, nameOnlyHint, noMatchHint, searchSchema, wordsToFilters, type Dish, type Restaurant } from "../src/lib/commerce/catalog";
+import { blockedHint, cheapestByCuisine, filterCatalogue, listCuisines, nameOnlyHint, noMatchHint, searchSchema, wordsToFilters, type Dish, type Restaurant } from "../src/lib/commerce/catalog";
 import { statusAt } from "../src/lib/commerce/simulator";
 import { CITIES } from "../src/lib/cities";
 
@@ -172,4 +172,11 @@ test("a cuisine is on offer only where the city really has it, whatever restaura
   assert.match(nameOnlyHint(search({ diet: "veg", allergens: [] }, { query: "biryani" }).restaurants, "biryani") ?? "", /matched only the restaurant's name/);
   assert.equal(nameOnlyHint(search({ diet: "veg", allergens: [] }, { query: "paneer" }).restaurants, "paneer"), null);
   assert.ok(offered("Chennai").includes("Biryani") && !offered("Chennai").includes("Desserts"));
+});
+
+test("a blocked dish gets a hint with the closest safe one, for every MCP client", () => {
+  const hint = (allergens: string[], query: string) =>
+    blockedHint(blrRestaurants, allDishes, { diet: "nonveg", allergens }, blr, searchSchema.parse({ query }));
+  assert.match(hint(["egg"], "egg fried rice")!, /block it.*Closest safe dishes: Schezwan Fried Rice/);
+  assert.equal(hint(["shellfish"], "prawn curry"), null, "no other curry here, so the normal hint applies");
 });
