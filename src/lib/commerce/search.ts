@@ -10,7 +10,6 @@ import { CommerceError } from "./errors";
 import { distanceKm, etaMinutes } from "./eta";
 import { checkDish, type Profile } from "./guardrails";
 
-
 export const searchSchema = z.object({
   query: z.string().trim().max(100).optional()
     .describe("Words to match in dish name, restaurant name or cuisine, e.g. 'paneer', 'biryani', 'dosa'"),

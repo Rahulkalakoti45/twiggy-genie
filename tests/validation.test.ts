@@ -32,3 +32,10 @@ test("eval profile rejects unknown diet, allergen and city", () => {
   assert.equal(evalProfileSchema.safeParse({ diet: "veg", allergens: ["kryptonite"], city: "Pune" }).success, false);
   assert.equal(evalProfileSchema.safeParse({ diet: "veg", city: "Paris" }).success, false);
 });
+
+test("eval profile accepts the usual ways to say no allergies", () => {
+  for (const allergens of [undefined, null, [], ["none"], ["None"], [""]]) {
+    assert.deepEqual(evalProfileSchema.parse({ diet: "veg", allergens, city: "Pune" }).allergens, [], JSON.stringify(allergens));
+  }
+  assert.deepEqual(evalProfileSchema.parse({ diet: "veg", allergens: ["tree-nuts", "tree_nut"], city: "Pune" }).allergens, ["tree_nut"]);
+});

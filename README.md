@@ -219,6 +219,7 @@ What failed: "egg fried rice" with an egg allergy got Kung Pao Chicken although 
 first fix didn't work, is in `DECISIONS.md` (24 Dec). These are single runs, and an LLM varies: failing cases were repeated three times.
 Both runs were answered almost only by Gemini 3.5 Flash-Lite. When its daily free quota ran out, the backup models scored 8 / 9 on the
 hardest requests, also with 0 violations: "egg fried rice" passed 3 of 4 times on them.
+After the later changes that day, the eight hardest passed again on the backup models (8 / 8, 0 violations, `evals/results/recheck.md`).
 "Success" is strict: the wrong quantity, a silent swap or an untrue "I've added it" all fail.
 
 ```bash

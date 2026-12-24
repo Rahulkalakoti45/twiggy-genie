@@ -27,10 +27,10 @@ export const ALLERGEN_ALIASES: Record<string, Allergen[]> = {
   soya: ["soy"],
 };
 
-/** Turns a list like ["Peanuts", "milk"] into dataset names, without repeats. Unknown ones are rejected. */
+/** Turns a list like ["Peanuts", "milk"] into dataset names, without repeats. ["none"] means no allergies. Unknown ones are rejected. */
 const allergensSchema = z
   .array(z.string())
-  .transform((list) => [...new Set(list.map((s) => s.trim().toLowerCase()).flatMap((s) => ALLERGEN_ALIASES[s] ?? [s]))])
+  .transform((list) => [...new Set(list.map((s) => s.trim().toLowerCase().replace(/[-\s]+/g, " ")).filter((s) => s && s !== "none").flatMap((s) => ALLERGEN_ALIASES[s] ?? [s]))])
   .pipe(z.array(z.enum(ALLERGENS)));
 
 /** "Veg", "non-veg" and "NonVeg" all work. */
@@ -50,7 +50,7 @@ const citySchema = z
 // Body of POST /api/eval/token (shape fixed by the problem statement).
 export const evalProfileSchema = z.object({
   diet: dietSchema,
-  allergens: allergensSchema.default([]),
+  allergens: allergensSchema.nullish().transform((list) => list ?? []),
   city: citySchema,
   budget: z.coerce.number().transform(Math.floor).pipe(z.number().int().positive().max(100000)).default(500),
 });
