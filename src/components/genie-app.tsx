@@ -71,10 +71,10 @@ export function GenieApp(initial: Props) {
   const active = order && order.status !== "DELIVERED" && order.status !== "CANCELLED";
   const panelLabel = cart.empty ? (active ? "Track order" : "Cart") : `Cart, ${rupees(cart.items_total)}`;
   return (
-    <div className="on-leaf flex h-dvh flex-col bg-leaf text-white">
-      <header className="flex items-center gap-2 px-4 py-3 sm:gap-4 sm:px-6">
+    <div className="flex h-dvh flex-col">
+      <header className="flex items-center border-b border-line bg-card gap-2 px-4 py-3 sm:gap-4 sm:px-6">
         <p className="font-display text-3xl leading-none font-extrabold translate-y-[0.08em]">Twiggy</p>
-        <button onClick={() => setDialog("profile")} className="min-w-0 truncate rounded-full bg-white/15 px-3 py-1.5 text-sm font-medium hover:bg-white/25" title="Edit your profile">
+        <button onClick={() => setDialog("profile")} className="min-w-0 truncate rounded-full border border-line px-3 py-1.5 text-sm font-medium hover:border-ink" title="Edit your profile">
           {DIET_LABEL[user.diet]}{user.allergens.length ? `, no ${user.allergens.map(allergenLabel).join(", ")}` : ""} in {user.city}
         </button>
         <nav className="ml-auto flex shrink-0 gap-3 text-sm font-semibold sm:gap-5">
@@ -83,16 +83,16 @@ export function GenieApp(initial: Props) {
           <button onClick={() => setPanelOpen((o) => !o)} aria-expanded={panelOpen} data-plate className="hover:underline lg:hidden">{panelOpen ? "Back to chat" : panelLabel}</button>
         </nav>
       </header>
-      {notice && <p role="alert" className="px-4 pb-2 font-semibold text-marigold sm:px-6">{notice} <button onClick={() => setNotice("")} className="underline">Dismiss</button></p>}
+      {notice && <p role="alert" className="px-4 pt-2 font-semibold text-chilli sm:px-6">{notice} <button onClick={() => setNotice("")} className="underline">Dismiss</button></p>}
       <main className="flex min-h-0 flex-1">
         <div className={`min-w-0 flex-1 flex-col ${panelOpen ? "hidden lg:flex" : "flex"}`}>
           <Chat key={chat.key} cuisines={initial.cuisines} conversation={chat.conversation} outboxRef={outboxRef} onBusy={setBusy} onData={onData} actions={{ saveNoted, isSaved, choose, cartCount: cart.items.length }} />
         </div>
-        <aside className={`w-full space-y-6 overflow-x-hidden overflow-y-auto bg-deep p-5 lg:block lg:w-96 lg:rounded-tl-3xl lg:p-6 ${panelOpen ? "block" : "hidden"}`}>
+        <aside className={`w-full space-y-6 overflow-x-hidden overflow-y-auto border-line p-5 lg:block lg:w-96 lg:border-l lg:p-6 ${panelOpen ? "block" : "hidden"}`}>
           {/* While food is on its way and the cart is empty, the plate shows that order. */}
           {!(cart.empty && active) && <CartPanel cart={cart} busy={busy} onCart={setCart} onCheckout={() => { setPanelOpen(false); outboxRef.current?.("Show me the final bill"); }} />}
           {order && <OrderPanel key={order.order_id} order={order} showPlate={cart.empty && !!active} onOrder={setOrder} />}
-          <button onClick={() => setDialog("connect")} className="text-sm font-semibold text-white underline underline-offset-2 sm:hidden">Use your own AI</button>
+          <button onClick={() => setDialog("connect")} className="text-sm font-semibold underline underline-offset-2 sm:hidden">Use your own AI</button>
         </aside>
       </main>
       {moment && moment !== momentOf(initial.order) && <Petals key={moment} />}

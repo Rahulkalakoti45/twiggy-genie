@@ -181,3 +181,14 @@ test("a blocked dish gets a hint with the closest safe one, for every MCP client
   assert.match(hint(["egg"], "egg fried rice")!, /block it.*Closest safe dishes: Schezwan Fried Rice/);
   assert.equal(hint(["shellfish"], "prawn curry"), null, "no other curry here, so the normal hint applies");
 });
+
+test("search says how many dishes it hid and why", () => {
+  const { excluded_because: why, excluded_dishes_for_your_profile: total } = search({ diet: "veg", allergens: ["peanut"] }, {});
+  assert.deepEqual(Object.keys(why).sort(), ["diet", "peanut"]);
+  assert.equal(why.peanut, blrOpenDishes((d) => d.allergens.includes("peanut")));
+  assert.equal(why.diet, blrOpenDishes((d) => d.veg_type !== "veg"));
+  assert.ok(total <= why.peanut + why.diet && total >= Math.max(why.peanut, why.diet));
+  assert.deepEqual(search({ diet: "nonveg", allergens: [] }, {}).excluded_because, {});
+});
+const blrOpenDishes = (ok: (d: Dish) => boolean) =>
+  allDishes.filter((d) => ok(d) && blrRestaurants.some((r) => r.id === d.restaurant_id && r.is_open)).length;

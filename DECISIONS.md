@@ -274,3 +274,10 @@ as well (0 violations), because none of them depend on which model answers. What
 had no catch-all, so a database error there gave a bare 500. `route()` in `src/lib/http.ts` now wraps every JSON route except the
 health check, and `withUser()` adds the login check on top. Two sign-ups with one email at the same moment now give a clear
 `EMAIL_TAKEN` too: the database's unique rule decides, not a check made before it.
+
+**Show the guardrail.** The diet and allergy filter worked silently, so nobody could see it. Search now also returns
+`excluded_because` ("peanut": 37, "diet": 13), and the chat shows "50 dishes kept away from you". The numbers cover that one search,
+not the whole city. A dish with two problems counts under both reasons, so the parts can add up to more than the total.
+
+**A light theme with one accent colour.** White cards on light grey, and orange-red only for actions and progress. The food drawings
+now carry the colour on the page.

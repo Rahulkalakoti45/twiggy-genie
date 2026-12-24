@@ -24,12 +24,12 @@ export function Cooking() {
   return (
     <div role="status" aria-label="Genie is working on it">
       <svg viewBox="0 0 88 72" className="cooking w-22" aria-hidden>
-        <g stroke="#fff" strokeOpacity=".7" strokeWidth="3" strokeLinecap="round" fill="none">
+        <g stroke="#8b909b" strokeOpacity=".7" strokeWidth="3" strokeLinecap="round" fill="none">
           <path className="steam" d="M32 18Q27 12 32 6" /><path className="steam" d="M44 16Q39 9 44 2" /><path className="steam" d="M56 18Q51 12 56 6" />
         </g>
-        <g className="lid"><circle cx="44" cy="25" r="4" fill="#f7ad19" /><path d="M18 38Q22 27 44 27T70 38Z" fill="#e6ece9" /><path d="M26 35Q31 30 42 30" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" fill="none" /></g>
-        <path d="M6 44H18M70 44H82" stroke="#8e9b95" strokeWidth="5" strokeLinecap="round" />
-        <path d="M16 39H72V50Q72 66 56 66H32Q16 66 16 50Z" fill="#c3cdc8" /><path d="M58 39H72V50Q72 66 56 66H48Q58 60 58 39Z" fill="#8e9b95" />
+        <g className="lid"><circle cx="44" cy="25" r="4" fill="#f7ad19" /><path d="M18 38Q22 27 44 27T70 38Z" fill="#e6e8ec" /><path d="M26 35Q31 30 42 30" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" fill="none" /></g>
+        <path d="M6 44H18M70 44H82" stroke="#8f939d" strokeWidth="5" strokeLinecap="round" />
+        <path d="M16 39H72V50Q72 66 56 66H32Q16 66 16 50Z" fill="#c5c8d0" /><path d="M58 39H72V50Q72 66 56 66H48Q58 60 58 39Z" fill="#8f939d" />
       </svg>
     </div>
   );

@@ -47,6 +47,7 @@ export const searchOut = z.object({
   ),
   hint: z.string().optional().describe("Only when nothing matched: what to do next"),
   excluded_dishes_for_your_profile: z.number().describe("dishes hidden because they break the user's diet or allergens"),
+  excluded_because: z.record(z.string(), z.number()).describe('how many of those per reason, e.g. {"peanut": 13, "diet": 24}. A dish can have several reasons'),
 });
 
 export const menuOut = z.object({

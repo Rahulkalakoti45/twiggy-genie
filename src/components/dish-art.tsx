@@ -51,8 +51,12 @@ const RECIPES: [RegExp, Recipe][] = [
   [/butter chicken/i, { kind: "curry", base: "#e2662a", bits: "#a94316", shape: "chunk" }],
   [/butter masala/i, { kind: "curry", base: "#e8742c", bits: "#fff0d2", shape: "cube" }],
   [/paneer/i, { kind: "curry", base: "#b23a18", bits: "#fbe7c0", shape: "cube" }],
+  [/chicken|mutton|josh/i, { kind: "curry", base: "#8d2d12", bits: "#5c1c0a", shape: "chunk" }],
   [/.*/, { kind: "curry", base: "#8d2d12", bits: "#5c1c0a", shape: "chunk" }],
 ];
+
+/** False for words that aren't a dish we know, where only the catch-all recipe fits. */
+export const canDraw = (name: string) => RECIPES.slice(0, -1).some(([re]) => re.test(name));
 
 /** Same name → same picture, on the server and in the browser. */
 function randomFrom(name: string) {
@@ -233,10 +237,10 @@ export function DishArt({ name, className = "" }: { name: string; className?: st
   const recipe = RECIPES.find(([re]) => re.test(name))![1];
   return (
     <svg viewBox="0 0 100 100" aria-hidden className={className}>
-      <defs><linearGradient id={id} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#fff" /><stop offset=".5" stopColor="#b9c3bf" /><stop offset="1" stopColor="#eef2f0" /></linearGradient></defs>
-      <circle cx="50" cy="52.5" r="45" fill="#04150d" opacity=".22" />
+      <defs><linearGradient id={id} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#fff" /><stop offset=".5" stopColor="#bcbfc6" /><stop offset="1" stopColor="#f0f1f4" /></linearGradient></defs>
+      <circle cx="50" cy="52.5" r="45" fill="#17181c" opacity=".12" />
       <circle cx="50" cy="50" r="45" fill={`url(#${id})`} />
-      <circle cx="50" cy="50" r="39" fill="#7f8b86" />
+      <circle cx="50" cy="50" r="39" fill="#858993" />
       <Food recipe={recipe} name={name.replace(/ \((Regular|Large|Special|Combo)\)/, "")} />
     </svg>
   );
@@ -261,15 +265,15 @@ export function Thali({ dishes, className = "" }: { dishes: { key: string; name:
     <div aria-hidden data-plate className={`relative aspect-square ${className}`}>
       <svg viewBox="0 0 200 200" className="absolute inset-0 size-full">
         <defs>
-          <linearGradient id={`${id}r`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#fff" /><stop offset=".45" stopColor="#aeb9b4" /><stop offset="1" stopColor="#f3f6f4" /></linearGradient>
-          <radialGradient id={`${id}p`} cx=".36" cy=".3" r=".85"><stop offset="0" stopColor="#f7faf8" /><stop offset=".6" stopColor="#cdd6d1" /><stop offset="1" stopColor="#a3afa9" /></radialGradient>
+          <linearGradient id={`${id}r`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#fff" /><stop offset=".45" stopColor="#b1b5bd" /><stop offset="1" stopColor="#f4f5f7" /></linearGradient>
+          <radialGradient id={`${id}p`} cx=".36" cy=".3" r=".85"><stop offset="0" stopColor="#f9fafb" /><stop offset=".6" stopColor="#d3d6dc" /><stop offset="1" stopColor="#a8acb5" /></radialGradient>
         </defs>
-        <ellipse cx="100" cy="106" rx="95" ry="93" fill="#03130b" opacity=".35" />
+        <ellipse cx="100" cy="106" rx="95" ry="93" fill="#17181c" opacity=".14" />
         <circle cx="100" cy="100" r="97" fill={`url(#${id}r)`} />
         <circle cx="100" cy="100" r="88" fill={`url(#${id}p)`} />
-        <circle cx="100" cy="100" r="88" fill="none" stroke="#7f8b86" strokeOpacity=".5" />
-        {[80, 78.5].map((r, i) => <circle key={r} cx="100" cy="100" r={r} fill="none" stroke={i % 2 ? "#fff" : "#7f8b86"} strokeOpacity={i % 2 ? 0.8 : 0.35} />)}
-        {!shown.length && PLACES[4].map(([x, y, w]) => <circle key={`${x}${y}`} cx={x * 2} cy={y * 2} r={w * 0.86} fill="none" stroke="#7f8b86" strokeOpacity=".55" strokeDasharray="3 5" />)}
+        <circle cx="100" cy="100" r="88" fill="none" stroke="#858993" strokeOpacity=".5" />
+        {[80, 78.5].map((r, i) => <circle key={r} cx="100" cy="100" r={r} fill="none" stroke={i % 2 ? "#fff" : "#858993"} strokeOpacity={i % 2 ? 0.8 : 0.35} />)}
+        {!shown.length && PLACES[4].map(([x, y, w]) => <circle key={`${x}${y}`} cx={x * 2} cy={y * 2} r={w * 0.86} fill="none" stroke="#858993" strokeOpacity=".55" strokeDasharray="3 5" />)}
       </svg>
       {shown.map((d, i) => {
         const [x, y, w] = places[i];
@@ -277,7 +281,7 @@ export function Thali({ dishes, className = "" }: { dishes: { key: string; name:
           <div key={d.key} className="absolute -translate-x-1/2 -translate-y-1/2 transition-[left,top,width] duration-500" style={{ left: `${x}%`, top: `${y}%`, width: `${w}%` }}>
             <div className="land" style={{ animationDelay: `${i * 70}ms` }}>
               <DishArt name={d.name} className="w-full" />
-              {(d.quantity ?? 1) > 1 && <span className="absolute -top-1 -right-1 grid h-7 min-w-7 place-items-center rounded-full bg-marigold px-1.5 text-sm font-bold text-ink tabular-nums">×{d.quantity}</span>}
+              {(d.quantity ?? 1) > 1 && <span className="absolute -top-1 -right-1 grid h-7 min-w-7 place-items-center rounded-full bg-accent px-1.5 text-sm font-bold text-white tabular-nums">×{d.quantity}</span>}
             </div>
           </div>
         );

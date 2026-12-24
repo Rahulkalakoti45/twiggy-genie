@@ -75,13 +75,13 @@ export function Welcome() {
 
   const open = (which: "login" | "signup") => { setError(""); setForm(which); };
   return (
-    <main className="on-leaf bg-leaf text-white">
+    <main>
       <div className="relative flex min-h-dvh flex-col overflow-hidden">
         <header className="relative z-10 flex items-center justify-between px-5 py-5 sm:px-10">
           <p className="font-display text-3xl leading-none font-extrabold translate-y-[0.08em]">Twiggy</p>
           <nav className="flex gap-2 text-base font-semibold">
-            <button onClick={() => open("login")} className="rounded-lg bg-leaf px-4 py-2 hover:bg-deep">Log in</button>
-            <button onClick={() => open("signup")} className="hidden rounded-lg bg-white px-4 py-2 text-ink hover:bg-marigold sm:block">Create account</button>
+            <button onClick={() => open("login")} className="btn btn-quiet py-2">Log in</button>
+            <button onClick={() => open("signup")} className="btn btn-main hidden py-2 sm:block">Create account</button>
           </nav>
         </header>
 
@@ -89,35 +89,35 @@ export function Welcome() {
           className="absolute! top-14 -right-[50%] w-[88vw] sm:top-10 sm:-right-[18%] sm:w-[64vw] lg:top-1/2 lg:-right-[7%] lg:w-[min(56vw,112dvh)] lg:-translate-y-1/2" />
 
         <div className="relative z-10 flex flex-1 flex-col justify-end gap-7 px-5 pt-20 pb-8 sm:px-10 lg:max-w-[50vw] lg:justify-center lg:py-6">
-          <h1 className="font-display text-[4.75rem] sm:text-[17vw] lg:text-[min(11vw,10.5rem)] leading-[0.82] font-extrabold tracking-[-0.03em]">Say it.<br />Eat it.</h1>
+          <h1 className="font-display text-7xl leading-[0.9] font-bold tracking-[-0.03em] sm:text-8xl lg:text-9xl">Say it.<br />Eat it.</h1>
           <form className="max-w-xl" onSubmit={(e) => { e.preventDefault(); firstGuest.current?.focus(); }}>
             <label htmlFor="craving" className="mb-2 block text-lg font-semibold">What do you feel like eating?</label>
             <input id="craving" value={craving} maxLength={300} autoComplete="off" placeholder={example}
               onFocus={() => setTouched(true)} onChange={(e) => setCraving(e.target.value)}
-              className="w-full rounded-2xl bg-white px-5 py-4.5 text-xl text-ink placeholder:text-muted focus-visible:outline-4 focus-visible:outline-marigold" />
+              className="field rounded-2xl px-5 py-4.5 text-xl" />
           </form>
           <div className="max-w-xl">
             <h2 className="mb-2 text-lg font-semibold">And how do you eat?</h2>
             <div className="grid grid-cols-3 gap-2">
               {GUESTS.map((g, i) => (
                 <button key={g.label} ref={i ? undefined : firstGuest} disabled={busy} onClick={() => enter("/api/auth/demo", g.profile)}
-                  className="group flex flex-col items-start rounded-2xl bg-marigold p-3 text-left leading-tight text-ink transition-colors hover:bg-white sm:p-4">
+                  className="tile group flex flex-col items-start p-3 text-left leading-tight sm:p-4">
                   <DishArt name={g.dish} className="mb-2 size-14 transition-transform duration-300 group-hover:rotate-45 sm:size-16" />
                   <span className="font-bold sm:text-lg">{g.label}</span>
-                  <span className="text-sm">{g.detail}</span>
+                  <span className="text-sm text-muted">{g.detail}</span>
                 </button>
               ))}
             </div>
-            <p className="mt-3 text-white/80">Starts as a guest. No account, no real payment.</p>
-            {error && !form && <p role="alert" className="mt-2 font-semibold text-marigold">{error}</p>}
+            <p className="mt-3 text-muted">Starts as a guest. No account, no real payment.</p>
+            {error && !form && <p role="alert" className="mt-2 font-semibold text-chilli">{error}</p>}
           </div>
         </div>
       </div>
 
-      <section className="bg-marigold text-ink">
+      <section className="border-y border-line bg-card">
         <div className="mx-auto grid max-w-7xl items-center gap-12 px-5 py-20 sm:px-10 lg:grid-cols-2 lg:py-28">
           <div className="space-y-6">
-            <h2 className="font-display text-5xl leading-[0.95] font-extrabold tracking-[-0.02em] text-balance sm:text-7xl">Order from your own AI too</h2>
+            <h2 className="font-display text-4xl leading-none font-bold tracking-[-0.02em] text-balance sm:text-6xl">Order from your own AI too</h2>
             <p className="max-w-lg text-xl leading-relaxed">
               Twiggy is also an MCP server, the open standard that lets AI assistants use other services. Connect one, and it can search, fill your cart and show the bill with the same account, diet and allergies.
             </p>
@@ -127,9 +127,9 @@ export function Welcome() {
         </div>
       </section>
 
-      <section className="bg-paper text-ink">
+      <section>
         <div className="mx-auto max-w-7xl px-5 py-20 sm:px-10 lg:py-28">
-          <h2 className="max-w-3xl font-display text-5xl leading-[0.95] font-extrabold tracking-[-0.02em] text-balance sm:text-7xl">The AI suggests. The rules are code.</h2>
+          <h2 className="max-w-3xl font-display text-4xl leading-none font-bold tracking-[-0.02em] text-balance sm:text-6xl">The AI suggests. The rules are code.</h2>
           <dl className="mt-12 grid gap-10 md:grid-cols-3">
             {[
               ["Masala Dosa", "Nothing is ordered without your yes", "Genie’s AI has no tool for placing orders. Code does it, after you say yes to the final bill."],
@@ -146,8 +146,8 @@ export function Welcome() {
         </div>
       </section>
 
-      <footer className="flex flex-wrap items-center justify-between gap-6 px-5 py-14 sm:px-10">
-        <p className="font-display text-5xl font-extrabold">Hungry?</p>
+      <footer className="border-t border-line bg-card flex flex-wrap items-center justify-between gap-6 px-5 py-14 sm:px-10">
+        <p className="font-display text-4xl font-bold">Hungry?</p>
         <div className="flex flex-wrap items-center gap-5">
           <a href="https://github.com/Rahulkalakoti45/twiggy-genie" className="font-semibold underline underline-offset-4">Read the code</a>
           <button onClick={() => { window.scrollTo({ top: 0 }); document.getElementById("craving")?.focus({ preventScroll: true }); }} className="btn btn-main px-6 py-3.5 text-lg">Start ordering</button>
@@ -169,7 +169,7 @@ export function Welcome() {
             <button disabled={busy} className="btn btn-main w-full">{busy ? "One moment…" : form === "login" ? "Log in" : "Create account"}</button>
             <p className="text-sm text-muted">
               {form === "login" ? "New here? " : "Already have an account? "}
-              <button type="button" onClick={() => open(form === "login" ? "signup" : "login")} className="font-semibold text-leaf underline underline-offset-2">
+              <button type="button" onClick={() => open(form === "login" ? "signup" : "login")} className="font-semibold text-accent underline underline-offset-2">
                 {form === "login" ? "Create an account" : "Log in"}
               </button>
             </p>
@@ -184,15 +184,15 @@ export function Welcome() {
 function SampleOrder() {
   return (
     <figure className="mx-auto w-full max-w-lg">
-      <div className="space-y-4 rounded-3xl bg-ink p-5 text-white sm:p-7">
-        <p className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-sm bg-white/15 px-4 py-2.5">Order me a dosa on Twiggy</p>
-        <ul className="space-y-1.5 font-mono text-sm text-white/85">
-          {["search_restaurants", "add_to_cart", "preview_order"].map((t) => <li key={t} className="flex items-center gap-2.5"><span className="size-2 rounded-full bg-marigold" />{t}</li>)}
+      <div className="space-y-4 rounded-3xl border border-line bg-paper p-5 sm:p-7">
+        <p className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-sm bg-ink px-4 py-2.5 text-white">Order me a dosa on Twiggy</p>
+        <ul className="space-y-1.5 font-mono text-sm text-muted">
+          {["search_restaurants", "add_to_cart", "preview_order"].map((t) => <li key={t} className="flex items-center gap-2.5"><span className="size-2 rounded-full bg-accent" />{t}</li>)}
         </ul>
         <Bill bill={{ restaurant: { name: "Sweet Corner 85" }, eta_minutes: 20, address: "MG Road, Bengaluru", total: 272, items: [{ dish_id: "sample", name: "Mysore Masala Dosa", quantity: 1, line_total: 272 }] }} />
         <p>Shall I place this order?</p>
       </div>
-      <figcaption className="mt-3 text-center">An example conversation in an assistant connected to Twiggy</figcaption>
+      <figcaption className="mt-3 text-center text-muted">An example conversation in an assistant connected to Twiggy</figcaption>
     </figure>
   );
 }

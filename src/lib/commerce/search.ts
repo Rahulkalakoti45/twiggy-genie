@@ -8,7 +8,7 @@ import { ALLERGENS, DIETS } from "../validation";
 import { dishView, loadCity, restaurantView, type Dish, type Restaurant } from "./catalog";
 import { CommerceError } from "./errors";
 import { distanceKm, etaMinutes } from "./eta";
-import { isSafe, type Profile } from "./guardrails";
+import { checkDish, type Profile } from "./guardrails";
 
 
 export const searchSchema = z.object({
@@ -86,7 +86,8 @@ function matchCatalogue(
   const tokens = (f.query ?? "").toLowerCase().split(/\s+/).filter(Boolean);
   const cuisine = f.cuisine?.toLowerCase();
   const extra: Profile = { diet: f.diet ?? "nonveg", allergens: f.exclude_allergens ?? [] };
-  let excludedForProfile = 0;
+  let hidden = 0;
+  const hiddenBecause: Record<string, number> = {};
 
   const results = restaurants.flatMap((r) => {
     if (!r.is_open && !f.include_closed) return [];
@@ -104,11 +105,11 @@ function matchCatalogue(
       if (f.max_spice !== undefined && d.spice_level > f.max_spice) return false;
       if (f.max_eta_minutes !== undefined && etaMinutes(d.prep_minutes, km) > f.max_eta_minutes) return false;
       // Guardrail: never even suggest a dish that breaks the user's diet or allergens.
-      if (!isSafe(profile, d) || !isSafe(extra, d)) {
-        excludedForProfile++;
-        return false;
-      }
-      return true;
+      const reasons = new Set([...checkDish(profile, d), ...checkDish(extra, d)].flatMap((v) => (v.code === "ALLERGEN" ? v.allergens : ["diet"])));
+      if (!reasons.size) return true;
+      hidden++;
+      for (const reason of reasons) hiddenBecause[reason] = (hiddenBecause[reason] ?? 0) + 1;
+      return false;
     });
     if (!matching.length) return [];
 
@@ -132,7 +133,8 @@ function matchCatalogue(
   return {
     count: results.length,
     restaurants: results.slice(0, f.limit),
-    excluded_dishes_for_your_profile: excludedForProfile,
+    excluded_dishes_for_your_profile: hidden,
+    excluded_because: hiddenBecause,
   };
 }
 

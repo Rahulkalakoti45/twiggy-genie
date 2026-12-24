@@ -249,3 +249,4 @@ $0.30/$2.50, Gemini 3.1 Flash-Lite $0.25/$1.50, GPT-OSS 120B on Groq $0.15/$0.60
 | 23 Dec | Claude Code | Audit of the whole project, then a real order from the Claude app | Fixed what it showed: a "nuts" allergy missed peanuts, `GET /mcp` answered 200, deliveries looked wrong because they are simulated |
 | 24 Dec | Claude Code | Clean-up: one error path for all routes, search split from the catalogue, SQL out of the routes | Asked for a full review of structure and code; behaviour kept, checked with all tests |
 | 24 Dec | Claude Code | Eval script, judge and its tests, fixes for what failed | A prompt rule for the egg fried rice failure still failed 2 of 3 runs, so replaced it with a search hint and a button check in code |
+| 24 Dec | Claude Code | Chat screen: hidden-dish counts with reasons, picture answers, step line, and a light theme | Rejected the dark green look as not professional enough; asked for a cleaner one |

@@ -77,15 +77,15 @@ export function Chat({ cuisines, conversation, outboxRef, onBusy, onData, action
   const waiting = status === "submitted" || (busy && !messages.at(-1)?.parts.some((p) => p.type === "text"));
   return (
     <section aria-label="Chat with Genie" className="flex min-h-0 flex-1 flex-col">
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 sm:px-8">
-        <div className={`mx-auto flex min-h-full max-w-2xl flex-col gap-6 py-6 ${messages.length ? "" : "justify-center"}`} role="log">
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 [scrollbar-gutter:stable] sm:px-8">
+        <div className={`mx-auto flex min-h-full max-w-3xl flex-col gap-7 py-6 ${messages.length ? "justify-end" : "justify-center"}`} role="log">
           {!messages.length && (
             <div className="space-y-8">
-              <h1 className="font-display text-6xl leading-[0.88] font-extrabold tracking-[-0.03em] text-balance sm:text-8xl">What do you feel like eating?</h1>
+              <h1 className="font-display text-5xl leading-[0.95] font-bold tracking-[-0.02em] text-balance sm:text-6xl">What do you feel like eating?</h1>
               <div className="grid gap-2.5 sm:grid-cols-2">
                 {IDEAS.filter((idea) => !idea.cuisine || cuisines.includes(idea.cuisine)).slice(0, 4).map(({ text, dish }, i) => (
                   <button key={text} onClick={() => send(text)} style={{ animationDelay: `${i * 60}ms` }}
-                    className="rise group flex items-center gap-3 rounded-2xl bg-card p-3 pr-4 text-left text-lg text-ink leading-snug font-semibold transition-colors hover:bg-marigold">
+                    className="tile rise group flex items-center gap-3 p-3 pr-4 text-left text-lg leading-snug font-semibold">
                     <DishArt name={dish} className="size-18 shrink-0 transition-transform duration-300 group-hover:rotate-12" />
                     {text}
                   </button>
@@ -98,17 +98,20 @@ export function Chat({ cuisines, conversation, outboxRef, onBusy, onData, action
               actions={{ ...actions, send, edit: () => input.current?.focus() }} />
           ))}
           {waiting && <Cooking />}
-          {error && <p role="alert" className="w-fit rounded-lg bg-paper px-3 py-2 font-medium text-chilli">{error.message}</p>}
+          {error && <p role="alert" className="w-fit rounded-lg border border-line bg-card px-3 py-2 font-medium text-chilli">{error.message}</p>}
           <div ref={end} className="scroll-mb-6" />
         </div>
       </div>
-      <form onSubmit={(e) => { e.preventDefault(); send(draft); }} className="mx-auto flex w-full max-w-2xl items-end gap-2 px-4 pt-2 pb-4 sm:px-0">
-        <textarea ref={input} value={draft} rows={1} maxLength={1000} aria-label="Message Genie" placeholder="English, Hindi or Hinglish"
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(draft); } }}
-          className="field field-sizing-content max-h-40 min-h-14 resize-none rounded-2xl border-0 py-3.5 text-lg" />
-        <button disabled={busy || !draft.trim()} className="btn btn-main h-14 rounded-2xl px-6 text-lg">Send</button>
-      </form>
+      {/* The same gutter as the messages above, so both line up when the scrollbar takes space. */}
+      <div className="overflow-y-hidden px-4 pt-2 pb-4 [scrollbar-gutter:stable] sm:px-8">
+        <form onSubmit={(e) => { e.preventDefault(); send(draft); }} className="mx-auto flex max-w-3xl items-end gap-2">
+          <textarea ref={input} value={draft} rows={1} maxLength={1000} aria-label="Message Genie" placeholder="English, Hindi or Hinglish"
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(draft); } }}
+            className="field field-sizing-content max-h-40 min-h-14 resize-none rounded-2xl py-3.5 text-lg" />
+          <button disabled={busy || !draft.trim()} className="btn btn-main h-14 rounded-2xl px-6 text-lg">Send</button>
+        </form>
+      </div>
     </section>
   );
 }
