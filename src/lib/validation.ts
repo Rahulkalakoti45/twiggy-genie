@@ -25,6 +25,12 @@ export const ALLERGEN_ALIASES: Record<string, Allergen[]> = {
   shrimp: ["shellfish"],
   crab: ["shellfish"],
   soya: ["soy"],
+  // Hindi and Telugu words in English letters, as people type them and as speech recognition writes them.
+  moongfali: ["peanut"], mungfali: ["peanut"], mumfali: ["peanut"], palli: ["peanut"], pallilu: ["peanut"], verusenaga: ["peanut"],
+  kaju: ["tree_nut"], badam: ["tree_nut"], jeedipappu: ["tree_nut"],
+  doodh: ["dairy"], dudh: ["dairy"], paalu: ["dairy"],
+  anda: ["egg"], ande: ["egg"], guddu: ["egg"], gudlu: ["egg"],
+  jhinga: ["shellfish"], royyalu: ["shellfish"], gehu: ["gluten"], godhuma: ["gluten"],
 };
 
 /** Turns a list like ["Peanuts", "milk"] into dataset names, without repeats. ["none"] means no allergies. Unknown ones are rejected. */

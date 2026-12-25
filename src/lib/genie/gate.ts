@@ -6,7 +6,7 @@ import type { viewCart } from "../commerce/cart";
 import { combineProfiles, STRICTNESS, type Profile } from "../commerce/guardrails";
 import type { getOrder } from "../commerce/orders";
 import type { Diet } from "../validation";
-import { agrees, isBareReference, isVague, isYes, statedAllergens, statedDiet, statedLimit, statedPortions, wantsBill, wantsCancel, wantsUsual } from "./intent";
+import { agrees, isBareReference, isVague, isYes, saysOrder, statedAllergens, statedDiet, statedLimit, statedPortions, wantsBill, wantsCancel, wantsUsual } from "./intent";
 import { mentionsMoreThan } from "./options";
 
 /** Written by our code (never by the model) when it asks "shall I place this order?". */
@@ -69,7 +69,8 @@ export function decide(history: GenieMessage[], text: string, cartEmpty: boolean
   // The model sometimes writes 'reply "yes"' itself, without a bill. That yes must not order anything,
   // but it shouldn't be lost either: show the real bill with our own question.
   const toldToSayYes = isYes(text) && !!previous && /\b(reply|say|type)\W+yes\b/i.test(textOf(previous));
-  if ((wantsBill(text) || toldToSayYes) && !cartEmpty) return { kind: "bill" };
+  // "Order it" with no bill in front of them: show the bill, so the next yes can count.
+  if ((wantsBill(text) || toldToSayYes || saysOrder(text)) && !cartEmpty) return { kind: "bill" };
 
   // At most one clarifying question in a row: after an answer, however vague, we act.
   const justAsked = !!previous?.parts.some((p) => p.type === "data-asked");

@@ -1,21 +1,24 @@
 // Small, deterministic readings of what the user typed. These decide the moments that
 // matter (placing an order, asking a question, price limits), so they are plain code
-// with unit tests, not something we hope the LLM gets right. English + Hinglish.
+// with unit tests, not something we hope the LLM gets right. English, Hindi and Telugu, in their own script or in English letters.
 
 import { ALLERGEN_ALIASES, ALLERGENS, type Diet } from "../validation";
 
-/** Hindi script → the Hinglish or English word that the rules below know. Only words that decide something. */
-const HINDI: Record<string, string> = Object.fromEntries(String.raw`
+/** Hindi and Telugu script → the word in English letters that the rules below know. Only words that decide something. */
+const IN_LATIN: Record<string, string> = Object.fromEntries(String.raw`
   हाँ haan|हां haan|हा haan|जी ji|ठीक theek|है hai|हैं hain|बिल्कुल bilkul|बिलकुल bilkul|पक्का pakka|ओके ok|यस yes|कर kar|करो karo|दो do|दे de|दीजिए dijiye|ऑर्डर order|आर्डर order
   मूंगफली peanut|मूँगफली peanut|पीनट peanut|मेवे nuts|मेवा nuts|नट्स nuts|काजू nuts|बादाम nuts|दूध milk|डेयरी dairy|अंडा egg|अंडे egg|अण्डा egg|सोया soy|ग्लूटेन gluten|गेहूं wheat|गेहूँ wheat|झींगा prawn|झींगे prawn|केकड़ा crab
   एलर्जी allergy|एलर्जिक allergic|से se|नहीं nahi|मत mat|बिना bina|और and|या or|जैन jain|शाकाहारी vegetarian|वेजिटेरियन vegetarian|मैं main|हम hum|हूँ hoon|हूं hoon
   के ke|अंदर andar|नीचे neeche|कम kam|तक tak|रुपये rupees|रुपए rupees|रद्द radd|कैंसिल cancel|मेरा mera|यूज़ुअल usual|यूजुअल usual|वही wahi|फिर phir|दोबारा dobara
-  कुछ kuch|खाना khana|खाने khane|चाहिए chahiye|मुझे mujhe|भूख bhook|लगी lagi|अच्छा accha|मंगाओ mangao|भाई bhai|बिल bill|दिखाओ show`.normalize("NFC")
+  कुछ kuch|खाना khana|खाने khane|चाहिए chahiye|मुझे mujhe|भूख bhook|लगी lagi|अच्छा accha|मंगाओ mangao|भाई bhai|बिल bill|दिखाओ show
+  అవును avunu|సరే sare|ఓకే ok|పెట్టండి pettandi|పెట్టు pettu|చేయండి cheyandi|చెయ్యండి cheyandi|ఆర్డర్ order|కావాలి kavali|వద్దు vaddu|లేకుండా lekunda|పడదు padadu|నాకు naaku|మాకు maaku|నేను nenu
+  వేరుశెనగ peanut|వేరుశనగ peanut|పల్లీ peanut|పల్లీలు peanut|జీడిపప్పు nuts|బాదం nuts|పాలు milk|గుడ్డు egg|గుడ్లు egg|కోడిగుడ్డు egg|రొయ్యలు prawn|రొయ్య prawn|పీత crab|గోధుమ wheat|సోయా soy|గ్లూటెన్ gluten
+  అలర్జీ allergy|ఎలర్జీ allergy|శాకాహారి vegetarian|శాఖాహారి vegetarian|వెజిటేరియన్ vegetarian|జైన్ jain|లోపు lopu|తక్కువ takkuva|క్యాన్సిల్ cancel|బిల్లు bill|ఏదైనా edaina|తినడానికి tinadaniki|ఆకలి aakali`.normalize("NFC")
   .split(/[|\n]/).map((pair) => pair.trim().split(" ")).filter((pair) => pair.length === 2));
 
 /** "मुझे मूंगफली से एलर्जी है" → "mujhe peanut se allergy hai", so every rule works in both scripts. */
 const latin = (text: string) =>
-  text.normalize("NFC").replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x966)).replace(/[\p{Script=Devanagari}\p{M}]+/gu, (w) => HINDI[w] ?? w);
+  text.normalize("NFC").replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x966)).replace(/[\p{Script=Devanagari}\p{Script=Telugu}\p{M}]+/gu, (w) => IN_LATIN[w] ?? w);
 
 const words = (text: string) =>
   latin(text).toLowerCase().replace(/[’']/g, "").replace(/[^\p{L}\p{M}\p{N}\s]/gu, " ").split(/\s+/).filter(Boolean);
@@ -25,10 +28,10 @@ const has = (text: string, re: RegExp) => re.test(words(text).join(" "));
 // ---------- "yes" ----------
 
 const STRONG_YES = new Set(
-  "yes y yeah yep yup sure ok okay confirm confirmed proceed haan han haa ha bilkul pakka".split(" "),
+  "yes yess y s es yeah yep yup sure ok okay done confirm confirmed proceed haan han haa ha bilkul pakka avunu avnu sare sarey".split(" "), // speech recognition writes a short "yes" as "S",
 );
 const YES_FILLER = new Set(
-  "please pls go ahead place it the this my order karo kar do de dijiye ji theek thik hai that thats looks good fine correct right now book thanks thank you".split(" "),
+  "please pls go ahead place it the this my order karo kar do de dijiye ji theek thik hai that thats looks good fine correct right now book thanks thank you pettandi pettu cheyandi cheyyandi chey andi".split(" "),
 );
 
 /**
@@ -41,15 +44,19 @@ export function isYes(text: string): boolean {
   const w = words(text);
   if (!w.length || w.length > 8) return false;
   if (!w.every((x) => STRONG_YES.has(x) || YES_FILLER.has(x))) return false;
-  return w.some((x) => STRONG_YES.has(x)) || /^(go ahead|(please |pls )?(place|book) (it|the order|this order|my order)|(theek hai )?(order )?kar do)/.test(w.join(" "));
+  return w.some((x) => STRONG_YES.has(x)) || /^(go ahead|(please |pls )?(place|book|order) (it|this|the order|this order|my order)|order now$|(theek hai )?(order )?kar do|(order )?(pettandi|pettu|cheyandi|cheyyandi))/.test(w.join(" "));
 }
+
+/** "Order it", "place the order", "order pettandi": an approval that names the order, unlike a bare "yes". */
+export const saysOrder = (text: string) => isYes(text) && has(text, /\b(order|place|book|pettandi|cheyandi|kar do)\b/);
 
 // ---------- ask or act ----------
 
 const GENERIC = new Set(
   ("i im me my we us a an the some something anything whatever food meal eat eating order get want need would like to for please pls can could you " +
     "nice good great tasty yummy delicious best hungry starving feeling am is there suggest recommend surprise hi hello hey genie and today now " +
-    "kuch khana khane ko mangwao manga mangao do de chahiye accha acha achha sa bhook lagi hai mujhe bhai yaar order karo kar").split(" "),
+    "kuch khana khane ko mangwao manga mangao do de chahiye accha acha achha sa bhook lagi hai mujhe bhai yaar order karo kar " +
+    "naaku maaku nenu kavali edaina tinadaniki aakali pettandi cheyandi andi").split(" "),
 );
 
 /** Nothing concrete to search on: no dish, cuisine, restaurant, price, time or taste. */
@@ -79,7 +86,7 @@ const AMOUNT = String.raw`(?:rs\.?|₹|inr)?\s*(\d[\d,]*)(?!\d)`;
 const NOT_MONEY = String.raw`(?!\s*(?:min|mins|minute|minutes|km|kms|hour|hours|hr|hrs|cal|kcal|calories|star|stars|people|persons)\b)`;
 const PER_ITEM = /^\s*(?:rs|rupees|₹)?\s*(?:each|per\b|a (?:person|head|plate|piece)|apiece)/;
 const CAP_BEFORE = new RegExp(String.raw`(?:under|below|within|less than|max(?:imum)?|up ?to|not more than|no more than|budget(?: is| of)?)\s*${AMOUNT}${NOT_MONEY}`, "i");
-const CAP_AFTER = new RegExp(String.raw`${AMOUNT}\s*(?:rs|rupees|₹)?\s*(?:ke andar|se kam|ke neeche|tak|max|or less)`, "i");
+const CAP_AFTER = new RegExp(String.raw`${AMOUNT}\s*(?:rs|rupees|₹)?\s*(?:ke andar|se kam|ke neeche|tak|lopu|max|or less)`, "i");
 const LIFTED = /\b(no budget|no limit|budget (is )?no(t an)? (issue|problem)|go over|over (the )?budget is (fine|ok|okay)|bit (more|over) is (fine|ok|okay))\b/i;
 
 /**
@@ -130,7 +137,7 @@ const NAME = [...allergenNames.keys()].sort((a, b) => b.length - a.length).join(
 const AVOID_BEFORE = new RegExp(
   String.raw`(?:(?<!not )allergic to|allerg(?:y|ies)(?: to| is| are|:)?|intolerant to|\bno|without|avoid|bina|(?:dont|do not|cant|cannot) (?:eat|have|want))\s+(?:any\s+)?(?:(?:${NAME})(?:\s*(?:,|&|/|\band\b|\bor\b)\s*)+)*$`,
 );
-const AVOID_AFTER = /^(?:[\s-]*free\b|\s+(?:se\s+)?allerg|\s+intoleran|\s+(?:nahi|mat)\b)/;
+const AVOID_AFTER = /^(?:[\s-]*free\b|\s+(?:(?:se|ki|ku|ante)\s+)?allerg|\s+intoleran|\s+(?:nahi|mat|vaddu|lekunda|padadu)\b)/;
 
 /** Allergens the message says to avoid: "allergic to soy", "no peanuts or eggs", "gluten free". */
 export function statedAllergens(text: string): string[] {
@@ -156,6 +163,7 @@ export function statedDiet(text: string): Diet | null {
 
 // ---------- reply language ----------
 
+const TELUGU = /\b(naaku|naku|maaku|kavali|kaavali|pettandi|cheyandi|cheyyandi|undi|unda|vaddu|lekunda|emaina|edaina|peru|sare|avunu|lopu)\b/;
 const HINGLISH = /\b(kuch|khana|khane|hai|hain|mujhe|chahiye|karo|kardo|kar do|dedo|do na|mangwao|manga|bhook|lagi|accha|acha|nahi|haan|ke andar|wala|wali|aur|bhai|yaar|kya|kaha|kahan|mera|jaldi|teekha)\b/;
 
 /**
@@ -165,6 +173,8 @@ const HINGLISH = /\b(kuch|khana|khane|hai|hain|mujhe|chahiye|karo|kardo|kar do|d
 export function replyLanguage(texts: string[]): string {
   for (const text of [...texts].reverse()) {
     if (/\p{Script=Devanagari}/u.test(text)) return "Hindi";
+    if (/\p{Script=Telugu}/u.test(text)) return "Telugu";
+    if (TELUGU.test(words(text).join(" "))) return "Telugu written in English letters";
     if (HINGLISH.test(words(text).join(" "))) return "Hinglish";
     if (/[^\p{Script=Latin}\P{L}]/u.test(text)) return "the language the user writes in";
     if (words(text).length > 3) return "English";

@@ -11,6 +11,9 @@ export const mentionsMoreThan = (text: string, limit: number) => amountsIn(text)
 /** "I've added the dosa": small models sometimes say this without doing it, so agent.ts checks the cart. */
 export const claimsAdded = (text: string) => /\bI(['’]ve| have)? (just )?added\b/i.test(text);
 
+/** "Tap yes on the preview to place it": without a bill and its button in this reply, that would be a dead end. */
+export const asksForYes = (text: string) => /["“'‘]?\byes\b["”'’]?/i.test(text) && /\b(preview|confirm|place|bill|order)\b/i.test(text);
+
 /**
  * Buttons for a question written as plain text, or null if it isn't a question.
  * `known` = names that are real: cuisines on offer, plus dishes and restaurants the tools returned.

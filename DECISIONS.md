@@ -345,3 +345,11 @@ model alone. `latin()` in `intent.ts` maps the deciding words to the ones the ru
 
 **Voice uses the browser's own speech.** A cloud speech service would cost quota on every message and add a second company. The price: no Firefox, and
 the quality is the browser's. Genie reads only the total and the question aloud, because the bill is on the screen.
+
+**What a real person broke in two minutes.** The simulated voice test passed. Then I ordered in Telugu, in Safari, and couldn't place the order:
+1. Speech recognition wrote my yes as "S pettandi", "Done S" and "Order it". None of them counted. They do now, as whole messages, right after a bill.
+2. The model answered "tap yes on the preview" while no bill was on the screen, so there was nothing to tap. If a reply asks for a yes, code now adds the
+   bill and its button (`asksForYes`), and "order it" without a bill shows the bill. It still takes a yes to a visible bill to order.
+3. The chat didn't scroll to the bill. It now follows the end of the list whenever the list grows, unless the user scrolled up.
+
+The safety rule never failed: nothing was ordered without a clear yes. But a rule that only says no isn't enough, the way to a yes has to be clear too.

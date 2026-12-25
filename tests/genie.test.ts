@@ -6,7 +6,7 @@ import { MockLanguageModelV4 } from "ai/test";
 import { currentPortions, decide, newlyStated, statedProfile, type ConfirmRequest, type GenieMessage } from "../src/lib/genie/gate";
 import { isBareReference, isVague, isYes, replyLanguage, statedAllergens, statedDiet, statedLimit, statedPortions, wantsCancel } from "../src/lib/genie/intent";
 import { configuredModels, rateLimitWait, withFallback } from "../src/lib/genie/models";
-import { claimsAdded, matchingOptions, namesIn, optionsFor } from "../src/lib/genie/options";
+import { asksForYes, claimsAdded, matchingOptions, namesIn, optionsFor } from "../src/lib/genie/options";
 import { forEars } from "../src/components/voice";
 import { buildPrompt } from "../src/lib/genie/prompt";
 import { enforceLimit, forModel, historyForModel, unsafeItems } from "../src/lib/genie/tools";
@@ -350,4 +350,33 @@ test("a spoken reply is short, in the language the user spoke, and always asks f
   assert.match(forEars(confirm("order", 272), "hi-IN"), /कुल 272 रुपये। ऑर्डर कर दूँ\? हाँ बोलिए।$/);
   assert.match(forEars(confirm("high_value", 2400), "en-IN"), /big order.*2400 rupees.*once more/);
   assert.ok(!forEars(confirm("order", 272), "en-IN").includes("cnf_"));
+});
+
+test("a real voice order in Telugu: what the browser heard counts as a yes to the bill", () => {
+  for (const t of ["Order pettandi", "S pettandi", "Done S", "Order it", "S", "Done", "avunu", "sare order cheyandi", "అవును", "సరే, ఆర్డర్ పెట్టండి", "order now"]) assert.ok(isYes(t), t);
+  for (const t of ["vaddu", "వద్దు", "order pettakandi", "order vaddu", "Order it with raita", "order a dosa", "Please The order display the order", "sare North India lo paneer pettandi"]) assert.ok(!isYes(t), t);
+});
+
+test("allergies in Telugu and in Hindi with English letters are rules, not hints", () => {
+  assert.deepEqual(statedAllergens("నాకు వేరుశెనగ అలర్జీ ఉంది"), ["peanut"]);
+  assert.deepEqual(statedAllergens("గుడ్డు లేకుండా ఏదైనా పెట్టండి"), ["egg"]);
+  assert.deepEqual(statedAllergens("naaku pallilu padadu"), ["peanut"]);
+  assert.deepEqual(statedAllergens("mujhe moongfali se allergy hai"), ["peanut"]);
+  assert.deepEqual(statedAllergens("anda biryani kavali"), []);
+  assert.equal(statedLimit("300 lopu emaina"), 300);
+  assert.equal(replyLanguage(["Naaku biryani kavali"]), "Telugu written in English letters");
+  assert.equal(replyLanguage(["నాకు దోశ కావాలి"]), "Telugu");
+});
+
+test("'order it' without a bill on the screen shows the bill, and never places anything", () => {
+  assert.equal(decide([], "Order it", false).kind, "bill");
+  assert.equal(decide([], "yes", false).kind, "agent", "a bare yes may answer another question");
+  assert.equal(decide([], "Order it", true).kind, "agent");
+});
+
+test("a reply that asks for a yes is noticed, so the bill can be shown with it", () => {
+  assert.ok(asksForYes('Please tap "yes" on the preview shown on your screen to place the order.'));
+  assert.ok(asksForYes("You haven't confirmed the order yet. Please reply “yes” to the preview to place it."));
+  assert.ok(!asksForYes("Yes, we have dosas from ₹184."));
+  assert.ok(!asksForYes("Your order is on its way."));
 });

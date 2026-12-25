@@ -18,7 +18,7 @@ import { getUsual } from "../commerce/usual";
 import { HIGH_VALUE_THRESHOLD } from "../commerce/guardrails";
 import { currentPortions, decide, isErrorOutput, newlyStated, statedProfile, textOf, type CartView, type ConfirmRequest, type GenieMessage, type OrderView, type TurnMetadata } from "./gate";
 import { replyLanguage } from "./intent";
-import { claimsAdded, matchingOptions, namedIn, namesIn, optionsFor } from "./options";
+import { asksForYes, claimsAdded, matchingOptions, namedIn, namesIn, optionsFor } from "./options";
 import { buildPrompt } from "./prompt";
 import { connectTwiggy, historyForModel, type ToolOutput, type TurnRules, type Twiggy } from "./tools";
 
@@ -162,13 +162,16 @@ async function think(
     input_tokens: usage.inputTokens ?? 0, output_tokens: usage.outputTokens ?? 0,
   });
 
-  await endTurn(writer, input.user, steps, { mustAsk: decision.mustAsk, cuisines, limit: rules.limit });
+  await endTurn(writer, twiggy, stats, input.user, steps, { rules, mustAsk: decision.mustAsk, cuisines });
 }
 
 type Steps = Awaited<ReturnType<typeof streamText<ToolSet>>["steps"]>;
 
 /** What ends the turn is written by code, so the question the user says "yes" to is always ours. */
-async function endTurn(writer: Writer, user: User, steps: Steps, { mustAsk, cuisines, limit }: { mustAsk: boolean; cuisines: string[]; limit: number | null }) {
+async function endTurn(
+  writer: Writer, twiggy: Twiggy, stats: TurnMetadata, user: User, steps: Steps,
+  { rules, mustAsk, cuisines }: { rules: TurnRules; mustAsk: boolean; cuisines: string[] },
+) {
   const last = steps.at(-1);
   const inputOf = (tool: string) => last?.toolCalls.find((c) => c.toolName === tool)?.input as Record<string, unknown> | undefined;
   const ask = (question: string, options: string[]) => writer.write({ type: "data-asked", data: { question, options } });
@@ -191,12 +194,16 @@ async function endTurn(writer: Writer, user: User, steps: Steps, { mustAsk, cuis
 
   const text = last?.text.trim();
   if (!text) return say(writer, "I couldn't find a good match for that. Could you try a different dish, price or cuisine?");
+  if (asksForYes(text) && !(await viewCart(user)).empty) {
+    const bill = await callAndShow(writer, twiggy, rules, stats, "preview_order", {});
+    if (!isErrorOutput(bill)) return showPreview(writer, bill);
+  }
   if (claimsAdded(text) && (await viewCart(user)).empty) {
     const question = "It isn't in your cart yet, though. Shall I add it?";
     say(writer, question);
     return ask(question, namedIn(text, names));
   }
-  const options = optionsFor(text, names, limit);
+  const options = optionsFor(text, names, rules.limit);
   if (options) ask(text, options);
 }
 

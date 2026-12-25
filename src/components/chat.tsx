@@ -52,12 +52,14 @@ export function Chat({ cuisines, usual, conversation, outboxRef, onBusy, onData,
   const { messages, sendMessage, status, error } = useChat<GenieMessage>({ messages: conversation?.messages, transport, onData, throttle: 50 });
   const [draft, setDraft] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
-  const end = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const follow = useRef(true); // false while the user reads something further up
   const busy = status === "submitted" || status === "streaming";
 
   function send(text: string) {
     if (!text.trim() || busy) return;
     setDraft("");
+    follow.current = true;
     void sendMessage({ text: text.trim() });
   }
 
@@ -86,7 +88,17 @@ export function Chat({ cuisines, usual, conversation, outboxRef, onBusy, onData,
   }, [sendMessage]);
   useEffect(() => { onBusy(busy); }, [busy, onBusy]);
   useEffect(() => { outboxRef.current = send; });
-  useEffect(() => { if (messages.length) end.current?.scrollIntoView({ block: "end" }); }, [messages, status]);
+  // Stay at the newest message whenever the list grows: also for a bill or dish cards that appear after the text.
+  const started = messages.length > 0;
+  useEffect(() => {
+    const box = list.current;
+    if (!box || !started) return;
+    const toEnd = () => { if (follow.current) box.scrollTop = box.scrollHeight; };
+    const watch = new ResizeObserver(toEnd);
+    watch.observe(box);
+    watch.observe(box.firstElementChild!);
+    return () => watch.disconnect();
+  }, [started]);
 
   const ideas = IDEAS.filter((idea) => !idea.cuisine || cuisines.includes(idea.cuisine)).map(({ text, dish }) => ({ text, dish, label: text }));
   if (usual) ideas.unshift({ text: "My usual, please", dish: usual.dish, label: `${usual.times > 1 ? "Your usual" : "Order again"}: ${usual.dish}, ${rupees(usual.total)}` });
@@ -94,7 +106,8 @@ export function Chat({ cuisines, usual, conversation, outboxRef, onBusy, onData,
   return (
     <section aria-label="Chat with Genie" className="flex min-h-0 flex-1 flex-col">
       {messages.length > 0 && <h1 className="sr-only">Chat with Genie</h1>}
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 [scrollbar-gutter:stable] sm:px-8">
+      <div ref={list} onScroll={(e) => { const box = e.currentTarget; follow.current = box.scrollHeight - box.scrollTop - box.clientHeight < 80; }}
+        className="min-h-0 flex-1 overflow-y-auto px-4 [scrollbar-gutter:stable] sm:px-8">
         <div className={`mx-auto flex min-h-full max-w-3xl flex-col gap-7 py-6 ${messages.length ? "justify-end" : "justify-center"}`} role="log">
           {!messages.length && (
             <div className="space-y-8">
@@ -116,7 +129,6 @@ export function Chat({ cuisines, usual, conversation, outboxRef, onBusy, onData,
           ))}
           {waiting && <Cooking />}
           {error && <p role="alert" className="w-fit rounded-lg border border-line bg-card px-3 py-2 font-medium text-chilli">{error.message}</p>}
-          <div ref={end} className="scroll-mb-6" />
         </div>
       </div>
       {/* The same gutter as the messages above, so both line up when the scrollbar takes space. */}
@@ -130,7 +142,7 @@ export function Chat({ cuisines, usual, conversation, outboxRef, onBusy, onData,
               </button>
             </div>
           )}
-          <textarea ref={input} value={draft} rows={1} maxLength={1000} aria-label="Message Genie" placeholder={voice.listening ? "Listening…" : voice.supported ? "Type or speak" : "English, Hindi or Hinglish"}
+          <textarea ref={input} value={draft} rows={1} maxLength={1000} aria-label="Message Genie" placeholder={voice.listening ? "Listening…" : voice.supported ? "Type or speak" : "English, हिंदी, తెలుగు"}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(draft); } }}
             className="field field-sizing-content max-h-40 min-h-14 resize-none rounded-2xl border-2 border-ink/25 py-3.5 text-lg focus:border-ink" />
@@ -138,8 +150,8 @@ export function Chat({ cuisines, usual, conversation, outboxRef, onBusy, onData,
         </form>
         {voice.supported && (
           <div className="mx-auto mt-2 flex max-w-3xl flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-            <span role="group" aria-label="Voice language" className="flex gap-3">
-              {([["en-IN", "Speak English or Hinglish"], ["hi-IN", "हिंदी में बोलें"]] as const).map(([code, label]) => (
+            <span role="group" aria-label="Voice language" className="flex gap-4 whitespace-nowrap">
+              {([["en-IN", "English, Hinglish"], ["hi-IN", "हिंदी"], ["te-IN", "తెలుగు"]] as const).map(([code, label]) => (
                 <button key={code} type="button" aria-pressed={language === code} onClick={() => setLanguage(code)} className={language === code ? "font-semibold underline decoration-2 underline-offset-4" : "text-muted hover:text-ink"}>{label}</button>
               ))}
             </span>

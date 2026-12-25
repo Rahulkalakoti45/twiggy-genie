@@ -28,7 +28,7 @@ const PROBLEMS: Record<string, string> = {
   network: "The browser's speech service can't be reached. Please type instead.",
 };
 
-export type VoiceLanguage = "en-IN" | "hi-IN";
+export type VoiceLanguage = "en-IN" | "hi-IN" | "te-IN";
 
 /** `onText` gets the words while the user speaks; `onDone` gets the final sentence. */
 export function useVoice(onText: (text: string) => void, onDone: (text: string) => void) {
@@ -60,7 +60,7 @@ export function useVoice(onText: (text: string) => void, onDone: (text: string) 
   const speak = useCallback((text: string) => {
     if (!window.speechSynthesis || !text) return;
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = /\p{Script=Devanagari}/u.test(text) ? "hi-IN" : "en-IN";
+    u.lang = /\p{Script=Devanagari}/u.test(text) ? "hi-IN" : /\p{Script=Telugu}/u.test(text) ? "te-IN" : "en-IN";
     u.voice = window.speechSynthesis.getVoices().find((v) => v.lang.replace("_", "-") === u.lang) ?? null;
     window.speechSynthesis.cancel();
     window.speechSynthesis.speak(u);
@@ -68,21 +68,40 @@ export function useVoice(onText: (text: string) => void, onDone: (text: string) 
   return { supported, listening, problem, listen, stop, speak };
 }
 
-const plain = (text: string) =>
-  text.replace(/₹\s?([\d,]+)/g, (_, n: string) => `${n.replace(/,/g, "")} rupees`).replace(/ × /g, " ").replace(/\*\*/g, "").trim();
+/** The sentences that code, not the model, writes: the bill and the end of an order. */
+const PHRASES: Record<VoiceLanguage, { rupees: string; bill: (total: number) => string; bigBill: (total: number) => string; placed: (minutes: number) => string }> = {
+  "en-IN": {
+    rupees: "rupees",
+    bill: (t) => `The total is ${t} rupees. Shall I order it? Say yes.`,
+    bigBill: (t) => `This is a big order. The total is ${t} rupees. Say yes once more to place it.`,
+    placed: (m) => `Order placed. It arrives in about ${m} minutes.`,
+  },
+  "hi-IN": {
+    rupees: "रुपये",
+    bill: (t) => `कुल ${t} रुपये। ऑर्डर कर दूँ? हाँ बोलिए।`,
+    bigBill: (t) => `यह बड़ा ऑर्डर है। कुल ${t} रुपये। पक्का करने के लिए फिर से हाँ बोलिए।`,
+    placed: (m) => `ऑर्डर हो गया। करीब ${m} मिनट में पहुँचेगा।`,
+  },
+  "te-IN": {
+    rupees: "రూపాయలు",
+    bill: (t) => `మొత్తం ${t} రూపాయలు. ఆర్డర్ చేయమంటారా? అవును అని చెప్పండి.`,
+    bigBill: (t) => `ఇది పెద్ద ఆర్డర్. మొత్తం ${t} రూపాయలు. ఖాయం చేయడానికి మళ్ళీ అవును అని చెప్పండి.`,
+    placed: (m) => `ఆర్డర్ అయింది. సుమారు ${m} నిమిషాల్లో వస్తుంది.`,
+  },
+};
 
 /** What to say for a reply. The bill is on the screen, so only its total and the question are read, in the language the user spoke. */
 export function forEars(message: GenieMessage, lang: VoiceLanguage): string {
-  const hindi = lang === "hi-IN";
+  const say = PHRASES[lang];
   const placed = message.parts.find((p) => p.type === "dynamic-tool" && p.toolName === "place_order" && p.state === "output-available");
-  const order = placed && "output" in placed ? (placed.output as { total?: number; eta_minutes?: number }) : null;
-  if (order?.eta_minutes) return hindi ? `ऑर्डर हो गया। करीब ${order.eta_minutes} मिनट में पहुँचेगा।` : `Order placed. It arrives in about ${order.eta_minutes} minutes.`;
+  const order = placed && "output" in placed ? (placed.output as { eta_minutes?: number }) : null;
+  if (order?.eta_minutes) return say.placed(order.eta_minutes);
 
+  const plain = (text: string) =>
+    text.replace(/₹\s?([\d,]+)/g, (_, n: string) => `${n.replace(/,/g, "")} ${say.rupees}`).replace(/ × /g, " ").replace(/\*\*/g, "").trim();
   return message.parts.flatMap((part, i) => {
     if (part.type === "text") return message.parts[i + 1]?.type === "data-confirm" ? [] : [plain(part.text)];
     if (part.type !== "data-confirm") return [];
-    const { total, stage } = part.data;
-    if (stage === "high_value") return [hindi ? `यह बड़ा ऑर्डर है। कुल ${total} रुपये। पक्का करने के लिए फिर से हाँ बोलिए।` : `This is a big order. The total is ${total} rupees. Say yes once more to place it.`];
-    return [hindi ? `कुल ${total} रुपये। ऑर्डर कर दूँ? हाँ बोलिए।` : `The total is ${total} rupees. Shall I order it? Say yes.`];
+    return [part.data.stage === "high_value" ? say.bigBill(part.data.total) : say.bill(part.data.total)];
   }).join(" ");
 }

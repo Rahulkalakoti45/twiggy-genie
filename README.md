@@ -92,9 +92,10 @@ Friends open it without an account, say what they can't eat, and pick dishes. Wh
 
 ## Talk to it
 
-The microphone in the chat takes English, Hinglish or Hindi, and a spoken question gets a spoken answer in that language. The browser does the speech
-(Chrome, Edge, Safari), so it costs no AI quota; without support, the button isn't shown. A spoken "yes" or "हाँ" goes through the same gate as a typed one.
-Code understands Hindi script too: "मुझे मूंगफली से एलर्जी है" blocks peanuts for the rest of the chat.
+The microphone in the chat takes English, Hinglish, Hindi or Telugu, and a spoken question gets a spoken answer in that language. The browser does the speech
+(Chrome, Edge, Safari), so it costs no AI quota; without support, the button isn't shown. A spoken "yes", "हाँ" or "అవును" goes through the same gate as a typed one.
+Code understands Hindi and Telugu too, in their own script and in English letters: "मुझे मूंगफली से एलर्जी है" or "naaku pallilu padadu" blocks peanuts
+for the rest of the chat.
 
 ## Genie agent
 
@@ -272,9 +273,9 @@ $0.30/$2.50, Gemini 3.1 Flash-Lite $0.25/$1.50, GPT-OSS 120B on Groq $0.15/$0.60
 | M6 evals: 40 requests end to end, judged against the raw dataset | ✅ |
 | G1 streaming + visible tool trace · G3 live order tracking (SSE) | ✅ |
 | G2 preference memory: "my usual" from past orders, and saving an allergy said in chat to the profile | ✅ |
-| Hinglish (bonus) | ✅ |
+| Hinglish, Hindi and Telugu (bonus) | ✅ |
 | Group orders by shared link (bonus) | ✅ |
-| Voice in and out: English, Hinglish, Hindi (bonus) | ✅ in browsers with speech recognition |
+| Voice in and out: English, Hinglish, Hindi, Telugu (bonus) | ✅ in browsers with speech recognition |
 | Live attack page `/break-it` | ✅ |
 
 ## Dataset notes
@@ -303,3 +304,4 @@ $0.30/$2.50, Gemini 3.1 Flash-Lite $0.25/$1.50, GPT-OSS 120B on Groq $0.15/$0.60
 | 25 Dec | Claude Code | "My usual" and group orders by shared link, live eval run | Chose one set of rules for the whole group instead of rules per dish: simpler, and food can be shared safely |
 | 25 Dec | Claude Code | New look (brass thali on wine red) and a second review of the day's code | Rejected the light grey look as not good enough |
 | 25 Dec | Claude Code | Fuzz test, live attack page, voice, rules in Hindi script | The fuzz test found two crashes (null characters, a broken cookie); both fixed |
+| 25 Dec | Claude Code | Telugu, and fixes from a real voice test in Safari | I tested by speaking Telugu: my yes was not understood and Genie asked for one without a button |
