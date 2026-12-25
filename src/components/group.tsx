@@ -104,16 +104,27 @@ export function Unsafe({ group }: { group: GroupView }) {
   );
 }
 
-export function StartGroupDialog({ user, onStarted, onClose }: { user: PublicUser; onStarted: (g: GroupView) => void; onClose: () => void }) {
+/** Asks for a name, then shows the link in the same place. Opened again later, it shows the link at once. */
+export function GroupDialog({ user, group, onStarted, onClose }: { user: PublicUser; group: GroupView | null; onStarted: (g: GroupView) => void; onClose: () => void }) {
   const [error, setError] = useState("");
   async function start(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     try {
       onStarted((await api<{ group: GroupView }>("/api/groups", "POST", { name: new FormData(e.currentTarget).get("name") })).group);
-      onClose();
     } catch (err) {
       setError(errorText(err));
     }
+  }
+  if (group?.status === "open") {
+    return (
+      <Dialog title="Send this link to your friends" onClose={onClose}>
+        <div className="space-y-5">
+          <ShareLink code={group.code} />
+          <p>{group.people.length > 1 ? `${group.people.length - 1} joined so far.` : "Nobody has joined yet."} Their dishes appear in your order by themselves. When everybody has picked, review the bill and say yes.</p>
+          <button onClick={onClose} className="btn btn-quiet w-full">Done</button>
+        </div>
+      </Dialog>
+    );
   }
   return (
     <Dialog title="Order together" onClose={onClose}>

@@ -8,7 +8,7 @@ import { rupees } from "@/lib/money";
 import { api, errorText, type PublicUser } from "./api";
 import { Chat } from "./chat";
 import { ConnectDialog, ProfileDialog } from "./dialogs";
-import { GroupPanel, StartGroupDialog } from "./group";
+import { GroupDialog, GroupPanel } from "./group";
 import { Petals } from "./moments";
 import { eatsLabel } from "./profile-fields";
 import { CartPanel, OrderPanel } from "./side-panel";
@@ -88,6 +88,8 @@ export function GenieApp(initial: Props) {
   const momentOf = (o: OrderView | null) => (o && (o.status === "PLACED" || o.status === "DELIVERED") ? o.order_id + o.status : "");
   const moment = momentOf(order);
 
+  // An open group comes first: the link and who has joined are what the host is waiting for.
+  const groupPanel = <GroupPanel group={group} onStart={() => setDialog("group")} onClosed={() => setGroup(null)} />;
   const active = order && order.status !== "DELIVERED" && order.status !== "CANCELLED";
   const panelLabel = cart.empty ? (active ? "Track order" : "Cart") : `Cart, ${rupees(cart.items_total)}`;
   return (
@@ -98,7 +100,7 @@ export function GenieApp(initial: Props) {
           {eatsLabel(user)} in {user.city}
         </button>
         <nav className="ml-auto flex shrink-0 gap-3 text-sm font-bold sm:gap-6">
-          {!together && <button onClick={() => setDialog("group")} className="hidden hover:underline md:block">Order together</button>}
+          <button onClick={() => setDialog("group")} className="hidden hover:underline md:block">{together ? "Show group link" : "Order together"}</button>
           <button onClick={() => setDialog("connect")} className="hidden hover:underline sm:block">Use your own AI</button>
           <button disabled={busy} onClick={() => { setChat((c) => ({ key: c.key + 1, conversation: null })); router.refresh(); }} className="hover:underline">New<span className="max-sm:sr-only"> chat</span></button>
           <button onClick={() => setPanelOpen((o) => !o)} aria-expanded={panelOpen} data-plate className="hover:underline lg:hidden">{panelOpen ? "Back to chat" : panelLabel}</button>
@@ -110,16 +112,17 @@ export function GenieApp(initial: Props) {
           <Chat key={chat.key} cuisines={initial.cuisines} usual={initial.usual} conversation={chat.conversation} outboxRef={outboxRef} onBusy={setBusy} onData={onData} actions={{ saveNoted, isSaved, choose, canSwap: cart.items.length < 2 && !(together && group.people.length > 1) }} />
         </div>
         <aside className={`w-full space-y-8 overflow-x-hidden overflow-y-auto border-line bg-soft p-5 lg:block lg:w-100 lg:border-l lg:p-7 ${panelOpen ? "block" : "hidden"}`}>
+          {together && groupPanel}
           {/* While food is on its way and the cart is empty, that order comes first. */}
           {!(cart.empty && active) && <CartPanel cart={cart} busy={busy} onCart={setCart} onCheckout={() => { setPanelOpen(false); outboxRef.current?.("Show me the final bill"); }} />}
           {order && <OrderPanel key={order.order_id} order={order} showPhotos={cart.empty && !!active} onOrder={setOrder} />}
-          <GroupPanel group={group} onStart={() => setDialog("group")} onClosed={() => setGroup(null)} />
+          {!together && groupPanel}
           <button onClick={() => setDialog("connect")} className="text-sm font-semibold underline underline-offset-2 sm:hidden">Use your own AI</button>
         </aside>
       </main>
       {moment && moment !== momentOf(initial.order) && <Petals key={moment} />}
       {dialog === "profile" && <ProfileDialog user={user} onSaved={saveUser} onClose={() => setDialog(null)} />}
-      {dialog === "group" && <StartGroupDialog user={user} onStarted={(g) => { setGroup(g); setPanelOpen(true); }} onClose={() => setDialog(null)} />}
+      {dialog === "group" && <GroupDialog user={user} group={group} onStarted={setGroup} onClose={() => setDialog(null)} />}
       {dialog === "connect" && <ConnectDialog onClose={() => setDialog(null)} />}
     </div>
   );

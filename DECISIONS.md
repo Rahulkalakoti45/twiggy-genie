@@ -368,3 +368,7 @@ on the menu and which allergy blocks it (`allBlockedHint`), and only if no price
 
 **Three free models were used up at the same moment.** Every model has its own free limit, so two more on Groq were added after testing them with real orders.
 The larger Gemini Flash models didn't answer within 12 seconds and were left out. This makes an outage rarer. Only a paid tier rules it out.
+
+**"I clicked and the link is gone."** On the live site I opened a group order: the window closed, and the link was at the bottom of the side panel, out of
+sight. All tests had passed, because the link was there. Now the window itself shows the link, the group comes first in the side panel, and the
+button stays as "Show group link".
