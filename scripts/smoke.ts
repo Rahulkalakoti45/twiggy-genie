@@ -121,6 +121,51 @@ async function main() {
   r = await call("POST", "/api/orders", A, { confirmation_id: p3.json.confirmation_id, high_value_ack: true });
   check("place with high_value_ack → 201", r.status === 201, r.json);
 
+  console.log("group order by shared link");
+  const H = await evalToken({ diet: "nonveg", allergens: [], city: "Bengaluru", budget: 500 });
+  const { code } = (await call("POST", "/api/groups", H, { name: "Asha" })).json.group;
+  check("opening twice gives the same link", (await call("POST", "/api/groups", H, { name: "Asha" })).json.group.code === code);
+  check("a wrong link → 404", (await call("GET", "/api/groups/aaaaaaaaaaaa")).status === 404);
+  // A friend has no token, only the cookie from joining.
+  const friend = async (method: string, path: string, cookie: string, body?: unknown) => {
+    const res = await fetch(`${BASE}/api/groups/${code}${path}`, { method, headers: { cookie, "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
+    return { status: res.status, json: (await res.json()) as Json, cookie: res.headers.get("set-cookie")?.split(";")[0] ?? cookie };
+  };
+  check("a stranger can't pick before joining → 403", (await friend("PUT", "/picks", "", { dish_id: d1.id, quantity: 1 })).status === 403);
+  await call("POST", "/api/cart/items", H, { dish_id: peanutVeg.id });
+  const early = await call("POST", "/api/orders/preview", H);
+  const bala = await friend("POST", "/join", "", { name: "Bala", diet: "veg", allergens: ["peanut"] });
+  check("a friend joins without an account", bala.status === 201 && !!bala.json.you && bala.json.group.people.length === 2, bala.json);
+  check("joining again with the same cookie adds nobody", (await friend("POST", "/join", bala.cookie, { name: "Bala", diet: "veg" })).json.group.people.length === 2);
+  check("the peanut dish already in the cart is reported", bala.json.group.unsafe.length === 1, bala.json.group);
+  r = await call("POST", "/api/orders", H, { confirmation_id: early.json.confirmation_id });
+  check("an old yes can't order it any more → CART_HAS_UNSAFE_ITEMS", r.json?.error?.code === "CART_HAS_UNSAFE_ITEMS", r.json);
+  await call("DELETE", "/api/cart", H);
+  r = await call("POST", "/api/cart/items", H, { dish_id: peanutVeg.id });
+  check("the host can't add what a friend is allergic to", r.json?.error?.code === "ALLERGEN_VIOLATION", r.json);
+  const groupSearch = await call("GET", "/api/restaurants?limit=20", H);
+  check("the host's search only shows food for both", groupSearch.json.restaurants.every((x: Json) => x.top_dishes.every((d: Json) => d.veg_type === "veg" && !d.allergens.includes("peanut"))));
+  const choice = await friend("GET", "/menu", bala.cookie);
+  check("the friend sees safe dishes", choice.json.dishes.length > 0 && choice.json.dishes.every((d: Json) => d.veg_type === "veg" && !d.allergens.includes("peanut")), choice.json);
+  const pick = choice.json.dishes[0];
+  await Promise.all([1, 2].map(() => friend("PUT", "/picks", bala.cookie, { dish_id: pick.id, quantity: 2 })));
+  await call("POST", "/api/cart/items", H, { dish_id: pick.id });
+  const table = (await friend("GET", "", bala.cookie)).json.group;
+  check("two clicks at once count once, and the bill is split", table.total === pick.price * 3 && table.people[1].amount === pick.price * 2 && table.people[0].amount === pick.price, table);
+  check("the friend can't order, and never sees the address", !JSON.stringify(table).includes("address") && (await call("POST", "/api/orders/preview")).status === 401);
+  const bill = await call("POST", "/api/orders/preview", H);
+  await friend("PUT", "/picks", bala.cookie, { dish_id: pick.id, quantity: 1 });
+  r = await call("POST", "/api/orders", H, { confirmation_id: bill.json.confirmation_id });
+  check("a friend's change after the bill → CART_CHANGED", r.json?.error?.code === "CART_CHANGED", r.json);
+  const bill2 = await call("POST", "/api/orders/preview", H);
+  r = await call("POST", "/api/orders", H, { confirmation_id: bill2.json.confirmation_id });
+  const after = (await friend("GET", "", bala.cookie)).json.group;
+  check("after ordering, the friend sees the status and their share", r.status === 201 && after.status === "ordered" && after.people[1].amount === pick.price && after.order.status === "PLACED", after);
+  check("nobody can join or pick any more", (await friend("POST", "/join", "", { name: "Late", diet: "veg" })).json.error?.code === "GROUP_CLOSED"
+    && (await friend("PUT", "/picks", bala.cookie, { dish_id: pick.id, quantity: 1 })).json.error?.code === "GROUP_CLOSED");
+  r = await call("POST", "/api/cart/items", H, { dish_id: peanutVeg.id });
+  check("the host's own rules are back", r.status === 200, r.json);
+
   if (process.env.CHECK_SIMULATOR) {
     console.log("simulator (needs the server started with a short SIMULATOR_SECONDS)");
     const wait = Number(process.env.CHECK_SIMULATOR) * 1000 + 1500;

@@ -318,3 +318,11 @@ test("the AI company never gets the user's name, email or address", () => {
   assert.ok(!seen.includes("Secret") && !seen.includes("Flat 3"), seen);
   assert.ok(seen.includes("Total ₹272, about 20 min.") && seen.includes("Shall I place this order?"));
 });
+
+test("an offer without a question mark still gets buttons, a plain statement doesn't", () => {
+  const known = ["Dosa Junction 7", "Spice Kitchen 79", "Chinese"];
+  assert.deepEqual(optionsFor("Spice House 7 isn’t on Twiggy. Similar spots are Dosa Junction 7 and Spice Kitchen 79. Let me know if you’d like to try one of those.", known, null), ["Dosa Junction 7", "Spice Kitchen 79"]);
+  assert.deepEqual(optionsFor("Not on Twiggy. Would you like Chinese or Dosa Junction\u202f7? (Pick one.)", known, null), ["Chinese", "Dosa Junction 7"]);
+  assert.equal(optionsFor("Your order from Spice Kitchen 79 is on its way.", known, null), null);
+  assert.equal(optionsFor("Let me know if you’d like anything else.", known, null), null);
+});

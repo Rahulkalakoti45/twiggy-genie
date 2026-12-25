@@ -200,6 +200,9 @@ export function forModel(tool: string, out: any): unknown {
     }
     case "get_profile":
       return { diet: out.diet, allergens: out.allergens, city: out.city, default_budget: out.default_budget };
+    case "group_order":
+      // The app shows the link and the names. Friends typed those names, so the model doesn't need them either.
+      return out.open ? { open: true, people: out.people.length, needs: out.needs, total: out.total, unsafe: out.unsafe, note: "The app shows the link below your reply. Don't write a link or a placeholder yourself." } : out;
     case "list_orders":
       return { ...out, orders: out.orders.map(withoutAddress) };
     default:

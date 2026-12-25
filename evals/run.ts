@@ -12,6 +12,7 @@ import { parseArgs } from "node:util";
 import intentsJson from "../data/intents.json";
 import { BASE, chat, evalToken, getJson } from "../scripts/genie-client";
 import { textOf } from "../src/lib/genie/gate";
+import { plainSpaces } from "../src/lib/genie/options";
 import { judge, type Intent, type Order, type Turn, type Verdict } from "./judge";
 
 const { values: args } = parseArgs({
@@ -80,7 +81,7 @@ async function converse(intent: Intent): Promise<EvalTurn[]> {
     const meta = reply.metadata ?? {};
     turns.push({
       user: message,
-      reply: textOf(reply),
+      reply: plainSpaces(textOf(reply)).replace(/’/g, "'"), // models differ in spaces and apostrophes that look the same to people
       asked: asked ? asked.options ?? [] : null,
       confirm: confirm ? { total: confirm.total, stage: confirm.stage } : null,
       cart: cart.items.map(({ dish_id, quantity }) => ({ dish_id, quantity })),

@@ -4,7 +4,7 @@ import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import { useEffect, useRef, useState } from "react";
 import { textOf, type GenieMessage } from "@/lib/genie/gate";
-import { readableError } from "./api";
+import { readableError, rupees } from "./api";
 import { DishArt, tintOf } from "./dish-art";
 import { Cooking } from "./moments";
 import { Message, type MessageActions } from "./message";
@@ -37,6 +37,7 @@ function transportFor(conversationId: string | null) {
 
 type Props = {
   cuisines: string[];
+  usual: { dish: string; total: number; times: number } | null;
   conversation: { id: string; messages: GenieMessage[] } | null;
   /** The cart panel's "Review order" button also talks to Genie. */
   outboxRef: React.RefObject<((text: string) => void) | null>;
@@ -45,7 +46,7 @@ type Props = {
   actions: Pick<MessageActions, "saveNoted" | "isSaved" | "choose" | "cartCount">;
 };
 
-export function Chat({ cuisines, conversation, outboxRef, onBusy, onData, actions }: Props) {
+export function Chat({ cuisines, usual, conversation, outboxRef, onBusy, onData, actions }: Props) {
   const [transport] = useState(() => transportFor(conversation?.id ?? null));
   const { messages, sendMessage, status, error } = useChat<GenieMessage>({ messages: conversation?.messages, transport, onData, throttle: 50 });
   const [draft, setDraft] = useState("");
@@ -74,6 +75,8 @@ export function Chat({ cuisines, conversation, outboxRef, onBusy, onData, action
   useEffect(() => { outboxRef.current = send; });
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [messages, status]);
 
+  const ideas = IDEAS.filter((idea) => !idea.cuisine || cuisines.includes(idea.cuisine)).map(({ text, dish }) => ({ text, dish, label: text }));
+  if (usual) ideas.unshift({ text: "My usual, please", dish: usual.dish, label: `${usual.times > 1 ? "Your usual" : "Order again"}: ${usual.dish}, ${rupees(usual.total)}` });
   const waiting = status === "submitted" || (busy && !messages.at(-1)?.parts.some((p) => p.type === "text"));
   return (
     <section aria-label="Chat with Genie" className="flex min-h-0 flex-1 flex-col">
@@ -84,11 +87,11 @@ export function Chat({ cuisines, conversation, outboxRef, onBusy, onData, action
             <div className="space-y-8">
               <h1 className="font-display text-5xl leading-[0.95] font-bold tracking-[-0.02em] text-balance sm:text-6xl">What do you feel like eating?</h1>
               <div className="grid gap-2.5 sm:grid-cols-2">
-                {IDEAS.filter((idea) => !idea.cuisine || cuisines.includes(idea.cuisine)).slice(0, 4).map(({ text, dish }, i) => (
+                {ideas.slice(0, 4).map(({ text, dish, label }, i) => (
                   <button key={text} onClick={() => send(text)} style={{ ...tintOf(dish), animationDelay: `${i * 60}ms` }}
                     className="tile rise group flex items-center gap-3 p-3 pr-4 text-left text-lg sm:p-4 sm:text-xl leading-snug font-semibold">
                     <DishArt name={dish} className="size-16 shrink-0 sm:size-24 transition-transform duration-300 group-hover:rotate-12" />
-                    {text}
+                    {label}
                   </button>
                 ))}
               </div>

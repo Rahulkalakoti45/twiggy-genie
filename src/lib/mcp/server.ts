@@ -8,10 +8,13 @@ import { z } from "zod";
 import type { User } from "../auth";
 import { addToCart, addToCartSchema, clearCart, MAX_QUANTITY, updateCartItem, viewCart } from "../commerce/cart";
 import { getMenu } from "../commerce/catalog";
+import { eatersOf } from "../commerce/eaters";
 import { CommerceError } from "../commerce/errors";
+import { closeGroup, groupOf, openGroup } from "../commerce/groups";
 import { HIGH_VALUE_THRESHOLD } from "../commerce/guardrails";
 import { cancelOrder, getOrder, listOrders, placeOrder, placeOrderSchema, previewOrder } from "../commerce/orders";
 import { searchRestaurants, searchSchema } from "../commerce/search";
+import { getUsual, usualSchema } from "../commerce/usual";
 import { publicUser } from "../users";
 import * as out from "./schemas";
 
@@ -22,7 +25,9 @@ Rules for any assistant using these tools:
 3. Above ₹${HIGH_VALUE_THRESHOLD} the user must confirm the amount a second time; only then pass high_value_ack: true.
 4. The server already enforces the user's diet and allergens; if a dish is blocked, explain why and suggest a safe alternative.
 5. If the request is ambiguous (no dish, cuisine or budget to go on), ask one short clarifying question before searching.
-6. The user's budget (get_profile) is for the whole order. Prefer dishes that fit; if the preview says over_budget, tell the user before asking for the yes.`;
+6. The user's budget (get_profile) is for the whole order. Prefer dishes that fit; if the preview says over_budget, tell the user before asking for the yes.
+7. "My usual" or "same as last time": call get_usual and add its available items, then preview_order.
+8. In a group order (group_order) friends join by link. Then every tool only accepts food that is safe for all of them, and the user still gives the final yes.`;
 
 /** Turn a service result or CommerceError into an MCP tool result. */
 async function run<T extends object>(fn: () => Promise<T>): Promise<CallToolResult> {
@@ -45,7 +50,8 @@ async function run<T extends object>(fn: () => Promise<T>): Promise<CallToolResu
 
 const READ_ONLY = { readOnlyHint: true, openWorldHint: false } as const;
 
-export function createTwiggyServer(user: User): McpServer {
+/** `origin` is the address this request came in on, for links people can open. */
+export function createTwiggyServer(user: User, origin: string): McpServer {
   const server = new McpServer(
     { name: "twiggy", title: "Twiggy food delivery", version: "1.0.0" },
     { instructions: SERVER_INSTRUCTIONS },
@@ -124,7 +130,7 @@ export function createTwiggyServer(user: User): McpServer {
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
   }, ({ order_id }) => run(() => cancelOrder(user, order_id)));
 
-  // ---------- extra tools for multi-turn edits ("make it two", "remove the paneer") ----------
+  // ---------- extra tools: past orders, groups, multi-turn edits ("make it two", "remove the paneer") ----------
 
   server.registerTool("update_cart_item", {
     title: "Change a cart item's quantity",
@@ -144,11 +150,36 @@ export function createTwiggyServer(user: User): McpServer {
 
   server.registerTool("list_orders", {
     title: "List recent orders",
-    description: "The user's recent orders, newest first. Useful for 'order my usual'.",
+    description: "The user's recent orders, newest first. For 'my usual' use get_usual.",
     inputSchema: { limit: z.number().int().min(1).max(20).default(5) },
     outputSchema: out.orderListOut.shape,
     annotations: READ_ONLY,
   }, ({ limit }) => run(() => listOrders(user, limit)));
+
+  server.registerTool("get_usual", {
+    title: "Get the user's usual order",
+    description: "The order they repeat most, or their last one, checked against today's menu, diet and allergies. Doesn't change the cart: add the available items with add_to_cart.",
+    inputSchema: usualSchema.shape,
+    outputSchema: out.usualOut.shape,
+    annotations: READ_ONLY,
+  }, ({ which }) => run(() => getUsual(user, which)));
+
+  server.registerTool("group_order", {
+    title: "Order together with friends",
+    description: "Open a group order and get a link to share, see who joined and what each owes, or close it. Friends say what they can't eat and add dishes to this user's cart. While it is open, all tools only accept food that is safe for everybody in it.",
+    inputSchema: { action: z.enum(["open", "status", "close"]).default("status") },
+    outputSchema: out.groupOut.shape,
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  }, ({ action }) => run(async () => {
+    if (action === "close") await closeGroup(user);
+    const group = action === "open" ? await openGroup(user) : await groupOf(user);
+    if (!group) return { open: false };
+    return {
+      open: true, link: `${origin}/g/${group.code}`, needs: group.needs, restaurant: group.restaurant?.name ?? null, total: group.total,
+      people: group.people.map((p) => ({ name: p.name, diet: p.diet, allergens: p.allergens, amount: p.amount, dishes: p.items.map((i) => `${i.quantity} x ${i.name}`) })),
+      unsafe: group.unsafe,
+    };
+  }));
 
   server.registerTool("get_profile", {
     title: "Get the user's profile",
@@ -158,7 +189,8 @@ export function createTwiggyServer(user: User): McpServer {
     annotations: READ_ONLY,
   }, () => run(async () => {
     const { email: _email, ...profile } = publicUser(user); // eslint-disable-line @typescript-eslint/no-unused-vars
-    return profile;
+    const { people, diet, allergens } = await eatersOf(user);
+    return { ...profile, ...(people && { group: { people, diet, allergens } }) };
   }));
 
   return server;

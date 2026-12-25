@@ -7,7 +7,7 @@ import { ProfileFields, readProfile } from "./profile-fields";
 
 export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   return (
-    <dialog ref={(el) => { if (el && !el.open) el.showModal(); }} onClose={onClose}
+    <dialog ref={(el) => { if (el && !el.open) { el.showModal(); el.querySelector<HTMLElement>("[data-focus]")?.focus(); } }} onClose={onClose}
       className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-xl bg-paper p-6 text-ink backdrop:bg-ink/50">
       <div className="mb-4 flex items-center justify-between gap-4">
         <h2 className="font-display text-2xl font-bold">{title}</h2>

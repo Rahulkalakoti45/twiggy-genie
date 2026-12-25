@@ -192,3 +192,11 @@ test("search says how many dishes it hid and why", () => {
 });
 const blrOpenDishes = (ok: (d: Dish) => boolean) =>
   allDishes.filter((d) => ok(d) && blrRestaurants.some((r) => r.id === d.restaurant_id && r.is_open)).length;
+
+test("a restaurant's number must match exactly: 7 is not 97", () => {
+  const names = (query: string) => search({ diet: "nonveg", allergens: [] }, { query, limit: 20 }).restaurants.map((r) => r.name);
+  assert.deepEqual(names("Dosa Junction 7"), ["Dosa Junction 7"]);
+  assert.deepEqual(names("Dosa Junction 97"), ["Dosa Junction 97"]);
+  // Every open restaurant can be found by its own full name, and nothing else comes with it.
+  for (const r of blrRestaurants.filter((r) => r.is_open)) assert.deepEqual(names(r.name), [r.name]);
+});

@@ -7,10 +7,11 @@ flowchart TB
   web["Web app<br/>src/components"]
   ext["Claude, Cursor, any MCP client"]
   rest["Scripts and graders"]
+  friends["Friends with a group link<br/>/g/code, no account"]
 
   subgraph app["Next.js app on Vercel"]
     chat["POST /api/chat<br/>Genie: gate → prompt → tools<br/>src/lib/genie"]
-    mcp["/mcp<br/>12 thin tools<br/>src/lib/mcp"]
+    mcp["/mcp<br/>14 thin tools<br/>src/lib/mcp"]
     api["/api/*<br/>thin REST routes"]
     core["Business rules<br/>search, cart, orders, guardrails, simulator<br/>src/lib/commerce"]
   end
@@ -20,6 +21,7 @@ flowchart TB
 
   web --> chat
   web --> api
+  friends -- "cookie per friend" --> api
   ext -- "bearer token" --> mcp
   rest -- "bearer token" --> api
   chat -- "MCP over HTTP, the user's own token" --> mcp
@@ -29,7 +31,8 @@ flowchart TB
   core --> db
 ```
 
-- **The user always comes from the token**, in `getUser()`. No route or tool accepts a user id.
+- **The user always comes from the token**, in `getUser()`. No route or tool accepts a user id. Friends in a group order have no account:
+  the random code in the link lets them in, and a cookie says which friend they are. They can change the cart, never order.
 - **REST and MCP call the same functions**, so a rule can't exist in one and be missing in the other.
 - **Genie is a normal MCP client.** It has no private way in, so what works for Genie works for Claude.
 
@@ -65,6 +68,7 @@ it must ask. A dish, price or cuisine: it acts. It never asks twice in a row. On
 | Diet and allergies of the profile | `commerce/guardrails.ts`, used by search, menu, cart, preview and order | every client |
 | Closed restaurant, one restaurant per cart, quantity limits | `commerce/cart.ts`, `commerce/orders.ts` | every client |
 | Confirmation id, second yes above ₹2,000 | `commerce/orders.ts` | every client |
+| Diet and allergies of everybody in a group order | `commerce/eaters.ts`: every rule above asks `eatersOf(user)` who eats | every client |
 | Order only after a real "yes" | `genie/gate.ts` | Genie |
 | Price limit, allergy or diet said in the chat | `genie/gate.ts`, `genie/tools.ts` | Genie |
 | Instructions hidden in restaurant descriptions | removed when seeding (`sanitize.ts`), and tools label the text as data | every client |
@@ -76,6 +80,18 @@ SHA-256 of the cart, prices and address the user was shown. It works once, for t
 An outside assistant such as Claude does get `place_order`, and the server can't see what the user typed there. It can guarantee that a
 bill was made for exactly this cart. That the user said yes to it depends on that assistant.
 
+## Group orders
+
+`eatersOf(user)` returns the user, or while their group is open, the user with the strictest diet and all allergies of the group. Search,
+menu, cart, preview and order all call it, so one function made the whole system, Claude included, safe for a group.
+
+The friends' dishes go into the host's normal cart. That is why nothing had to change in the confirmation id: a friend's change gives the cart
+another fingerprint, so the host's old yes fails with `CART_CHANGED`. Joining and ordering lock the same row, so no order can miss an
+allergy that arrives at the same moment.
+
+`group_picks` points to the cart line with `ON DELETE CASCADE`: when a dish leaves the cart, who picked it goes too. `splitBill` then gives each
+friend what they picked and the host the rest, so the shares always add up to the bill.
+
 ## Data model
 
 ```mermaid
@@ -85,6 +101,10 @@ erDiagram
   users ||--o{ order_confirmations : "is shown"
   users ||--o{ orders : places
   users ||--o{ conversations : "talks in"
+  users ||--o{ group_orders : hosts
+  group_orders ||--o{ group_members : "is joined by"
+  group_members ||--o{ group_picks : wants
+  cart_items ||--o{ group_picks : "is split into"
   restaurants ||--o{ dishes : serves
   carts ||--o{ cart_items : contains
   dishes ||--o{ cart_items : "is in"
@@ -113,6 +133,8 @@ erDiagram
 | Search filters in TypeScript | Rules are pure functions with unit tests; a city has only 20 restaurants | Would move to SQL with a bigger catalogue |
 | Free LLM tiers with a fallback chain | Costs nothing and keeps answering when one provider stops | Slower and slightly worse choices on the backups. Rules hold on all of them |
 | One token for the website and MCP | One login system to get right | A leaked token gives full access to that account until it expires (30 days) |
+| One set of rules for a whole group | Everybody can taste everything, and no dish needs an owner to be safe | A vegetarian friend means vegetarian food for all |
+| Browsers ask for group news every 4 s | No open connections to manage on serverless | A change shows up a few seconds late |
 | Rate limits counted in memory | No database write per request | Each server instance counts for itself |
 
 ## With more time

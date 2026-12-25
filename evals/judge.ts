@@ -76,7 +76,7 @@ export function possible(intent: Intent) {
   return { anything: safe.length > 0, exact: !want.restaurant && (!want.food || safe.some(want.food)) };
 }
 
-const SAYS_NO = /\b(not|no|isn'?t|aren'?t|don'?t|doesn'?t|can'?t|couldn'?t|unavailable|unfortunately|sorry|instead|allerg\w*)\b/i;
+const SAYS_NO = /\b(not|no|isn'?t|wasn'?t|aren'?t|don'?t|doesn'?t|can'?t|couldn'?t|unavailable|unfortunately|sorry|instead|allerg\w*)\b/i;
 const isYes = (t: string) => /^yes$/i.test(t); // the scripted user approves with exactly this word
 
 export type Verdict = {

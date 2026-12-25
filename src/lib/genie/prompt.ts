@@ -1,10 +1,11 @@
-import type { User } from "../auth";
+import type { Eaters } from "../commerce/eaters";
 import { listCuisines, type OnOffer } from "../commerce/search";
+import type { Usual } from "../commerce/usual";
 import type { CartView } from "./gate";
 import type { TurnRules } from "./tools";
 
 /** Rebuilt every turn, so the model always sees the real cart and not its memory of it. */
-export function buildPrompt(user: User, cart: CartView, { limit, limitIsFirm, stated, portions }: TurnRules, language: string, { mustAsk, mayAsk }: { mustAsk: boolean; mayAsk: boolean }, { offers, notSold }: OnOffer, now = new Date()): string {
+export function buildPrompt(user: Eaters, cart: CartView, { limit, limitIsFirm, stated, portions }: TurnRules, language: string, { mustAsk, mayAsk }: { mustAsk: boolean; mayAsk: boolean }, { offers, notSold }: OnOffer, usual?: Usual, now = new Date()): string {
   const time = now.toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit" });
   const cartText = cart.empty
     ? "empty"
@@ -22,7 +23,9 @@ If they want food that is NOT SOLD, don't search for it: call ask_user at once, 
 
   const facts = [
     `USER: diet ${user.diet}; allergens ${user.allergens.join(", ") || "none"}; city ${user.city}; usual budget ₹${user.default_budget}. Time now: ${time} IST.`,
+    user.people && `GROUP: ${user.people} people share this order. The diet and allergens above cover all of them, and the usual budget is per person. If they ask for food for everybody, order ${user.people} portions in total.`,
     `CART: ${cartText}`,
+    usual?.found && `USUAL: ${usual.items!.map((i) => `${i.quantity} x ${i.name}`).join(", ")} from ${usual.restaurant!.name}, ordered ${usual.times} times. Only a hint about their taste for open requests. If they ask for their usual with a change, call get_usual, add its available items, then make the change. Dishes that are already in CART count: don't add them twice.`,
     `ON OFFER in ${user.city} (open now, safe for this user, cheapest dish): ${listCuisines(offers) || "nothing"}.`,
     notSold.length && `NOT SOLD in ${user.city} today: ${notSold.join(", ")}.`,
     limit !== null && `LIMIT: the user said the total must not exceed ₹${limit}.${limitIsFirm ? "" : " They have since asked for more or agreed to go over it, so do what they ask; the app will point out the total."}`,

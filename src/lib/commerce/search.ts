@@ -6,6 +6,7 @@ import type { User } from "../auth";
 import { normalizeCity } from "../cities";
 import { ALLERGENS, DIETS } from "../validation";
 import { dishView, loadCity, restaurantView, type Dish, type Restaurant } from "./catalog";
+import { eatersOf } from "./eaters";
 import { CommerceError } from "./errors";
 import { distanceKm, etaMinutes } from "./eta";
 import { checkDish, type Profile } from "./guardrails";
@@ -62,6 +63,9 @@ export function wordsToFilters(f: SearchInput): SearchInput {
   return { ...implied, ...set, query: rest } as SearchInput;
 }
 
+/** Parts of words count ("dosa" in "dosas"), but "Dosa Junction 7" must not find "Dosa Junction 97". */
+const mentions = (text: string, word: string) => (/^\d+$/.test(word) ? text.split(/\s+/).includes(word) : text.includes(word));
+
 type Located = { lat: number; lng: number };
 
 /**
@@ -97,7 +101,7 @@ function matchCatalogue(
     const matching = dishes.filter((d) => {
       if (d.restaurant_id !== r.id) return false;
       const haystack = `${d.name} ${r.cuisine} ${matchNames ? r.name : ""}`.toLowerCase();
-      if (!tokens.every((t) => haystack.includes(t))) return false;
+      if (!tokens.every((t) => mentions(haystack, t))) return false;
       if (f.veg_only && d.veg_type !== "veg") return false;
       if (f.max_price !== undefined && d.price > f.max_price) return false;
       if (f.min_spice !== undefined && d.spice_level < f.min_spice) return false;
@@ -157,10 +161,10 @@ export type OnOffer = { offers: CuisineOffer[]; notSold: string[] };
  * `notSold` is about the city, not the user, so "nobody sells it here" isn't confused with "your diet blocks it".
  */
 export async function cuisinesFor(user: User, stated?: Profile): Promise<OnOffer> {
-  const { restaurants, dishes } = await loadCity(user.city);
+  const [{ restaurants, dishes }, eaters] = await Promise.all([loadCity(user.city), eatersOf(user)]);
   const onlySafety = searchSchema.parse({ diet: stated?.diet, exclude_allergens: stated?.allergens, limit: 20 });
   return {
-    offers: cheapestByCuisine(filterCatalogue(restaurants, dishes, user, user, onlySafety).restaurants),
+    offers: cheapestByCuisine(filterCatalogue(restaurants, dishes, eaters, user, onlySafety).restaurants),
     notSold: CUISINES.filter((c) => !restaurants.some((r) => r.is_open && r.cuisine === c)),
   };
 }
@@ -209,22 +213,22 @@ export async function searchRestaurants(user: User, raw: SearchInput) {
   if (city !== user.city) {
     throw new CommerceError("OUT_OF_DELIVERY_AREA", `Your delivery address is in ${user.city}; we can only deliver from restaurants there`, 400);
   }
-  const { restaurants, dishes } = await loadCity(city);
-  const found = filterCatalogue(restaurants, dishes, user, user, input);
+  const [{ restaurants, dishes }, eaters] = await Promise.all([loadCity(city), eatersOf(user)]);
+  const found = filterCatalogue(restaurants, dishes, eaters, user, input);
 
   function hint(): string | null {
     if (found.count) return nameOnlyHint(found.restaurants, input.query);
-    const blocked = found.excluded_dishes_for_your_profile > 0 && blockedHint(restaurants, dishes, user, user, input);
+    const blocked = found.excluded_dishes_for_your_profile > 0 && blockedHint(restaurants, dishes, eaters, user, input);
     if (blocked) return blocked;
     // Only the safety rules, no other filters: what could we offer instead?
     const onlySafety = searchSchema.parse({ diet: input.diet, exclude_allergens: input.exclude_allergens, limit: 20 });
-    const safe = filterCatalogue(restaurants, dishes, user, user, onlySafety);
+    const safe = filterCatalogue(restaurants, dishes, eaters, user, onlySafety);
     return noMatchHint(restaurants, input.query, listCuisines(cheapestByCuisine(safe.restaurants)));
   }
   const help = hint();
   return {
     city,
-    filters_applied: { ...input, diet: input.diet ?? user.diet, allergens: [...new Set([...user.allergens, ...(input.exclude_allergens ?? [])])] },
+    filters_applied: { ...input, diet: input.diet ?? eaters.diet, allergens: [...new Set([...eaters.allergens, ...(input.exclude_allergens ?? [])])] },
     ...found,
     ...(help && { hint: help }),
   };

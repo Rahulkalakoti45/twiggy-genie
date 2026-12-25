@@ -122,6 +122,23 @@ async function main() {
   const preflight = await fetch(`${BASE}/mcp`, { method: "OPTIONS" });
   check("browser clients are allowed (CORS)", preflight.headers.get("access-control-allow-origin") === "*");
 
+  console.log("past orders and groups");
+  const none = await call(inj, "get_usual");
+  check("get_usual without orders says so", none.ok && none.data.found === false, none.data);
+  const usual = await call(nuts, "get_usual", {});
+  check("get_usual finds the past order", usual.data.found && usual.data.times === 1 && usual.data.items[0].available, usual.data);
+  const g = await call(nuts, "group_order", { action: "open" });
+  check("group_order gives a link that opens", g.ok && (await fetch(g.data.link)).status === 200, g.data);
+  const joined = await fetch(`${BASE}/api/groups/${g.data.link.split("/g/")[1]}/join`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "Bala", diet: "jain", allergens: ["dairy"] }) });
+  const shared = await call(nuts, "get_profile");
+  check("a friend's diet counts for the assistant too", joined.status === 201 && shared.data.group?.people === 2 && shared.data.group.diet === "jain", shared.data);
+  const forBoth = await call(nuts, "search_restaurants", { limit: 20 });
+  check("search only returns food for both", forBoth.data.restaurants.every((x: Json) => x.top_dishes.every((d: Json) => d.jain_friendly && !d.allergens.includes("dairy"))));
+  check("the usual is checked again for the group", (await call(nuts, "get_usual")).ok);
+  const closed = await call(nuts, "group_order", { action: "close" });
+  check("closing it brings the user's own rules back", closed.data.open === false && !(await call(nuts, "get_profile")).data.group, closed.data);
+
   await Promise.all([A.close(), B.close(), inj.close(), nuts.close()]);
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);

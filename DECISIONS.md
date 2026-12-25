@@ -296,3 +296,34 @@ Genie waited the full 10 s before trying the next, on every step of the turn. No
 wins (`withFallback` in `models.ts`). A slow or rate-limited model goes last for a minute, so the next step doesn't wait for it again.
 Same four requests, taking turns: 23.8, 2.7, 2.9 and 28.5 s before (the last one failed), 3.5, 2.9, 7.0 and 3.8 s after. It is a small
 sample. The price is that sometimes two models are paid for one step.
+
+## 25 Dec: your usual, and ordering together
+
+**"My usual" doesn't use the LLM.** Which past order somebody repeats most is a count, not an opinion. `pickUsual` counts it, every dish is checked
+again (a new allergy, a closed restaurant), and the normal bill follows in under a second. "My usual but make it two" still goes to the model.
+It also never replaces a cart that has food in it.
+
+**One set of rules for the whole group.** The other way was to let each friend break the host's diet for their own dish. Then the server would
+have to trust a label on each dish, and an outside assistant could get it wrong. With one combined profile the old guardrails work unchanged,
+and people can share the food. The cost: one vegetarian makes the order vegetarian.
+
+**What could go wrong with a link that anybody can open.** The code has 72 random bits, a friend can't add more than 10 of a dish, a group has at
+most 12 people and ends after 24 hours, and names allow only letters because other people's assistants will read them. The address is never sent.
+
+**Found while testing.** (1) Genie wrote "[Link]" instead of a link, because it never sees the real one. The app now shows the link itself, and the
+tool result tells the model so. (2) "Same as last time" with the dish still in the cart ordered it twice. The prompt now says that dishes in the cart count.
+
+**An eval failure with three causes (#6, "order from Spice House 7").** It passed in the live run, then failed in 5 of 15 repeats.
+1. The backup model wrote "Let me know if you'd like one of those" without a question mark. Our code saw no question and added no buttons, so
+   the answer had nothing to refer to. `optionsFor` now treats such offers as questions.
+2. The user chose "Dosa Junction 7" and got food from "Dosa Junction 97". Search matched parts of words, and "7" is a part of "97". Numbers now have
+   to match as a whole word. This was wrong for every MCP client, not only for Genie.
+
+3. The backup model writes "Dosa Junction 7" with a special narrow space, and adds "(Pick one.)" or a list after its question. Both hid the
+   names from our code. `plainSpaces` and `optionsFor` handle them now.
+
+The judge had gaps too: it didn't know curly apostrophes ("isn’t on Twiggy") or "wasn't found", so it failed correct replies. It was
+corrected after reading the conversations, and a test covers it.
+
+Each explanation was true, but none was the whole one. Only repeating the case after every fix showed the next. The backup model has to be
+tested as well: it answers exactly when the main one is busy, which is when many people are using the site.

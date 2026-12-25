@@ -37,7 +37,7 @@ export async function POST(req: Request): Promise<Response> {
     return refuse(429, -32000, (err as Error).message);
   }
 
-  const server = createTwiggyServer(user);
+  const server = createTwiggyServer(user, new URL(req.url).origin);
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined, // stateless
     enableJsonResponse: true,

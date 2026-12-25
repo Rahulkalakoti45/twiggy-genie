@@ -4,6 +4,7 @@
 //   place             a real "yes" to our own question → we call place_order, no LLM involved
 //   reconfirm_amount  first "yes" to a total above ₹2,000 → we ask again
 //   bill              "show me the bill" → preview, no LLM needed
+//   usual             "my usual", "same as last time" → their past order, checked again, no LLM needed
 //   agent             everything else → the LLM works with the MCP tools, minus place_order
 import {
   convertToModelMessages, createUIMessageStream, generateId, hasToolCall, isStepCount, pruneMessages, streamText, toUIMessageStream,
@@ -12,6 +13,8 @@ import {
 import type { User } from "../auth";
 import { viewCart } from "../commerce/cart";
 import { cuisinesFor } from "../commerce/search";
+import { eatersOf } from "../commerce/eaters";
+import { getUsual } from "../commerce/usual";
 import { HIGH_VALUE_THRESHOLD } from "../commerce/guardrails";
 import { currentPortions, decide, isErrorOutput, newlyStated, statedProfile, textOf, type CartView, type ConfirmRequest, type GenieMessage, type OrderView, type TurnMetadata } from "./gate";
 import { replyLanguage } from "./intent";
@@ -62,7 +65,7 @@ export function runTurn(input: TurnInput) {
         const cart = await viewCart(input.user);
         const decision = decide(input.history, input.text, cart.empty);
         const rules: TurnRules = {
-          limit: decision.kind === "agent" ? decision.limit : null,
+          limit: decision.kind === "agent" || decision.kind === "usual" ? decision.limit : null,
           limitIsFirm: decision.kind === "agent" && decision.limitIsFirm,
           stated: statedProfile(input.history, input.text),
           portions: currentPortions(input.history, input.text),
@@ -79,13 +82,15 @@ export function runTurn(input: TurnInput) {
             const preview = await callAndShow(writer, twiggy, rules, stats, "preview_order", {});
             if (isErrorOutput(preview)) say(writer, preview.error.message);
             else showPreview(writer, preview);
+          } else if (decision.kind === "usual") {
+            await orderUsual(writer, twiggy, input.user, decision.which, rules, stats);
           } else {
             const noted = newlyStated(input.user, input.history, input.text);
             if (noted) writer.write({ type: "data-noted", data: noted });
-            const onOffer = await cuisinesFor(input.user, rules.stated);
+            const [onOffer, eaters, usual] = await Promise.all([cuisinesFor(input.user, rules.stated), eatersOf(input.user), getUsual(input.user)]);
             const cuisines = onOffer.offers.map((o) => o.cuisine);
             const language = replyLanguage(messages.filter((m) => m.role === "user").map(textOf));
-            const turn = think(writer, twiggy, input, messages, decision, rules, cuisines, buildPrompt(input.user, cart, rules, language, decision, onOffer), stats);
+            const turn = think(writer, twiggy, input, messages, decision, rules, cuisines, buildPrompt(eaters, cart, rules, language, decision, onOffer, usual), stats);
             // We already know a question is needed, so a failing model doesn't have to stop us.
             await (decision.mustAsk ? turn.catch((err) => {
               console.warn("Genie: the model couldn't ask, using the standard question", err);
@@ -211,6 +216,35 @@ function showPreview(writer: Writer, p: any) {
     type: "data-confirm",
     data: { confirmation_id: p.confirmation_id, total: p.total, stage: "order", requires_high_value_ack: p.requires_high_value_ack },
   });
+}
+
+/** "My usual": repeats a past order. Every dish goes through the same checks as a new one, because an allergy can be new. */
+async function orderUsual(writer: Writer, twiggy: Twiggy, user: User, which: "most_often" | "last", rules: TurnRules, stats: TurnMetadata) {
+  const usual: any = await callAndShow(writer, twiggy, rules, stats, "get_usual", { which });
+  const askInstead = async (before: string) => {
+    const { question, options } = standardQuestion((await cuisinesFor(user, rules.stated)).offers.map((o) => o.cuisine));
+    say(writer, before);
+    say(writer, question);
+    writer.write({ type: "data-asked", data: { question, options } });
+  };
+  if (isErrorOutput(usual)) return say(writer, usual.error.message);
+  if (!usual.found) return askInstead("You haven't ordered anything yet, so I don't know your usual.");
+
+  const missing: string[] = [];
+  let added = 0;
+  for (const item of usual.items) {
+    const out = item.available
+      ? await callAndShow(writer, twiggy, rules, stats, "add_to_cart", { dish_id: item.dish_id, quantity: item.quantity })
+      : { error: { code: "UNAVAILABLE", message: item.problem as string } };
+    if (isErrorOutput(out)) missing.push(`${item.name} (${out.error.code === "BREAKS_WHAT_USER_SAID" ? "you said to avoid it" : out.error.message})`);
+    else added++;
+  }
+  if (!added) return askInstead(`I can't repeat that order today: ${missing.join(", ")}.`);
+  const preview = await callAndShow(writer, twiggy, rules, stats, "preview_order", {});
+  if (isErrorOutput(preview)) return say(writer, preview.error.message);
+  const what = which === "last" ? "Same as last time." : usual.times > 1 ? `Your usual. You've ordered this ${usual.times} times.` : "You've ordered once so far, so here is that order again.";
+  say(writer, missing.length ? `${what} I left out ${missing.join(", ")}.` : what);
+  showPreview(writer, preview);
 }
 
 function askHighValue(writer: Writer, confirm: ConfirmRequest) {

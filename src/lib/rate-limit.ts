@@ -40,3 +40,5 @@ export const newAccounts = limiter(60, MINUTE, (wait) => `Too many new accounts 
 export const chatMessages = limiter(20, MINUTE, (wait) => `That's a lot of messages. Try again in ${wait}.`);
 /** Per user, for every other call: REST and MCP together. */
 export const apiCalls = limiter(300, MINUTE, (wait) => `Too many requests. Try again in ${wait}.`);
+/** Per address, for friends in a group order: they have no account. A whole group may share one Wi-Fi. */
+export const groupCalls = limiter(600, MINUTE, (wait) => `Too many requests. Try again in ${wait}.`);

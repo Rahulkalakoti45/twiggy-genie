@@ -36,6 +36,8 @@ function describe(tool: string, input: any, out: any): string {
     case "track_order": return "Checked the order status";
     case "cancel_order": return "Cancelled the order";
     case "list_orders": return "Looked at past orders";
+    case "get_usual": return out?.found ? `Found your ${input.which === "last" ? "last" : "usual"} order` : "Looked for past orders";
+    case "group_order": return input.action === "open" ? "Opened a group order" : input.action === "close" ? "Closed the group order" : "Checked the group order";
     case "get_profile": return "Checked your profile";
     default: return tool;
   }

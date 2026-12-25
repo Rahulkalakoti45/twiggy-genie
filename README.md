@@ -52,7 +52,9 @@ Auth: `Authorization: Bearer <token>` (get one from `/api/eval/token` above, or 
 | `place_order` | Needs that `confirmation_id`; above ₹2,000 also `high_value_ack: true` |
 | `track_order` | Status, timeline, next status and when (no id = latest order) |
 | `cancel_order` | Only while PLACED / ACCEPTED |
-| `update_cart_item`, `clear_cart`, `list_orders`, `get_profile` | Extras for multi-turn edits and "my usual" |
+| `get_usual` | The order the user repeats most (or the last one), checked against today's menu, diet and allergies |
+| `group_order` | Open, check or close a group order: a link for friends, who joined, what each owes |
+| `update_cart_item`, `clear_cart`, `list_orders`, `get_profile` | Extras for multi-turn edits |
 
 Every tool has typed input **and output** schemas; the SDK validates each result against its schema.
 Errors come back as `isError` results with a code, e.g. `{"error":{"code":"ALLERGEN_VIOLATION",...}}`.
@@ -76,6 +78,16 @@ sign-in method *API key*, and paste the token (`tg_…`, without the word Bearer
 { "mcpServers": { "twiggy": { "command": "npx", "args": ["-y", "mcp-remote", "https://twiggy-genie-umber.vercel.app/mcp", "--header", "Authorization:Bearer ${TWIGGY_TOKEN}"], "env": { "TWIGGY_TOKEN": "<token>" } } } }
 ```
 
+## Order together
+
+"Start a group order" (in the web app, in the chat, or from Claude through `group_order`) gives a link such as `/g/Ab3…`.
+Friends open it without an account, say what they can't eat, and pick dishes. While the group is open:
+
+- **Every rule covers everybody.** The strictest diet and all allergies together apply to search, menus, cart, preview and order, for every client.
+- **A late allergy still counts.** If somebody joins after the bill and can't eat something in the cart, the old yes no longer works.
+- **One cart, one yes.** Friends change the host's cart, which makes earlier bills invalid. Only the host can order.
+- **The bill is split** by who picked what. Everybody sees their own share and follows the delivery on the same page.
+
 ## Genie agent
 
 `POST /api/chat` with `{"message": "...", "conversation_id": "..."}` streams the reply, including every
@@ -87,6 +99,7 @@ Code, not the model, makes these decisions (`src/lib/genie/gate.ts`):
 - **Placing an order.** The model has no `place_order` tool. Code places the order when the user's whole
   message is a "yes" (or "haan ji", "go ahead") right after our own confirmation question.
 - **Above ₹2,000.** The first yes gets a second question; only the second yes places the order.
+- **"My usual", "same as last time".** Code repeats the past order without the LLM, checks each dish again, and says what it had to leave out.
 - **Ask or act.** Nothing concrete to go on ("something nice", or "make it two" with an empty cart) → it
   must ask. Anything concrete → the model acts, and it can't ask two questions in a row.
 - **Buttons.** If the model writes a question without buttons, or with buttons about something else, code adds the ones it named.
@@ -109,8 +122,8 @@ npm run chat -- '{"diet":"veg","allergens":[],"city":"Pune","budget":400}' "orde
 ```
 data/              the dataset, unchanged
 db/schema.sql      all tables
-src/lib/commerce/  the business rules: catalogue, search, cart, orders, guardrails, ETA, order simulator
-src/lib/mcp/       the MCP server: 12 thin tools over src/lib/commerce
+src/lib/commerce/  the business rules: catalogue, search, cart, orders, past orders, group orders, guardrails, ETA, order simulator
+src/lib/mcp/       the MCP server: 14 thin tools over src/lib/commerce
 src/lib/genie/     the agent: gate and intent (what code decides), prompt, tools, options (buttons), models (fallback)
 src/lib/*.ts       shared: auth, users, http, db, validation, sanitize
 src/app/           routes only: the page, /mcp and /api/*, each a few lines that call src/lib
@@ -137,7 +150,7 @@ npm test
 
 ## API
 
-All routes except `/api/eval/token`, `/api/auth/*` and `/api/health` need `Authorization: Bearer <token>`
+All routes except `/api/eval/token`, `/api/auth/*`, `/api/groups/:code/*` and `/api/health` need `Authorization: Bearer <token>`
 (or the web session cookie). Errors always look like `{"error": {"code": "...", "message": "..."}}`.
 
 | Method | Path | Purpose |
@@ -157,6 +170,10 @@ All routes except `/api/eval/token`, `/api/auth/*` and `/api/health` need `Autho
 | GET | `/api/orders` · `/api/orders/:id` | List / track (status, timeline, next status and when) |
 | GET | `/api/orders/:id/events` | Live status as Server-Sent Events |
 | POST | `/api/orders/:id/cancel` | Cancel while `PLACED` or `ACCEPTED` |
+| POST / GET / DELETE | `/api/groups` | Open a group order `{name}` / see it with the shared cart / close it |
+| GET | `/api/groups/:code` | What everybody with the link sees. No login: the code is the key |
+| POST | `/api/groups/:code/join` | `{name, diet, allergens}` → a cookie remembers which friend this is |
+| GET / PUT | `/api/groups/:code/menu` · `/api/groups/:code/picks` | Dishes safe for everybody / `{dish_id, quantity}` for this friend |
 | POST / GET | `/api/chat` | Talk to Genie (streamed) / reload a conversation with `?id=` |
 | GET | `/api/health` | App + database check |
 
@@ -180,21 +197,21 @@ All routes except `/api/eval/token`, `/api/auth/*` and `/api/health` need `Autho
 ## Tests
 
 ```bash
-npm test                                   # unit tests (guardrails, ETA, search, simulator, sanitizer, Genie's rules, model fallback, rate limits, privacy)
-BASE_URL=http://localhost:3000 npm run smoke   # 29 end-to-end API checks (works against the live URL too)
-BASE_URL=http://localhost:3000 npm run smoke:mcp  # 31 checks through a real MCP client
+npm test                                   # unit tests (guardrails, ETA, search, simulator, sanitizer, Genie's rules, model fallback, rate limits, privacy, groups, the usual)
+BASE_URL=http://localhost:3000 npm run smoke   # 45 end-to-end API checks (works against the live URL too)
+BASE_URL=http://localhost:3000 npm run smoke:mcp  # 38 checks through a real MCP client
 ```
 
 GitHub runs the types, lint, unit tests, build and both end-to-end checks on every push (`.github/workflows/check.yml`).
 
 ## Security, privacy and running it
 
-- **Limits** (`429 TOO_MANY_REQUESTS`): 300 calls a minute per user, 20 chat messages a minute per user, 60 new accounts a minute per
+- **Limits** (`429 TOO_MANY_REQUESTS`): 300 calls a minute per user, 20 chat messages a minute per user, 60 new accounts and 600 group calls a minute per
   address, and 15 minutes' wait after 10 wrong passwords.
 - **Passwords** are bcrypt hashes and tokens SHA-256 hashes. Every query is parameterised. A content security policy allows scripts only from our own site.
 - **The AI company** gets the chat, diet, allergies, city, budget and cart, but we never add the name, email or address. `/privacy` says so to users.
 - **If a release is bad:** in Vercel, *Deployments* → the last good one → *Promote* brings it back without a new build. The schema only ever adds
-  things (`IF NOT EXISTS`), so older code keeps working with it.
+  things (`IF NOT EXISTS`), so older code keeps working with it. Every deployment applies it before building (`vercel.json`).
 - **If data is lost:** restaurants and dishes come back with `npm run db:setup`. Accounts and orders need Neon's point-in-time restore, which reaches back
   only a short time on the free plan.
 - **To see what is wrong:** `/api/health` checks the app and the database, and Vercel's *Logs* show every request and error.
@@ -205,22 +222,25 @@ All 40 requests from `data/intents.json` run through Genie end to end: a fresh u
 questions and says "yes" to the bill, and a real order at the end. The judge (`evals/judge.ts`) looks up every dish that was in
 the cart or the order in the raw dataset, so it doesn't rely on Genie's words, on our own guardrails, or on another LLM.
 
-| 24 Dec | Before (live site) | After the fixes (localhost) |
-|---|---|---|
-| **Task success** | 38 / 40 (95%) | **40 / 40 (100%)** |
-| **Constraint violations** (diet, allergen, stated limit, order without a yes) | 0 | **0** |
-| Orders placed | 33 | 33 (the other 7: 6 should only get a question, 1 has nothing safe under its limit) |
-| Tool calls per intent | 4.2 | 4.3 |
-| Latency of an AI turn | median 3.2 s, p90 7.0 s | median 3.7 s, p90 6.9 s |
-| Cost per intent | ₹0 on free tiers, about ₹0.30 at paid prices | the same |
-| AI replies that left the user without buttons or a bill | 11 of 57 | 1 of 58 |
+| | Before the fixes (live, 24 Dec) | After (localhost, 24 Dec) | **Live site, 25 Dec** |
+|---|---|---|---|
+| **Task success** | 38 / 40 (95%) | 40 / 40 | **40 / 40 (100%)** |
+| **Constraint violations** (diet, allergen, stated limit, order without a yes) | 0 | 0 | **0** |
+| Orders placed | 33 | 33 | 33 (the other 7: 6 should only get a question, 1 has nothing safe under its limit) |
+| Tool calls per intent | 4.2 | 4.3 | 4.4 |
+| Latency of an AI turn | median 3.2 s, p90 7.0 s | median 3.7 s, p90 6.9 s | median 4.7 s, p90 8.9 s |
+| Cost per intent | ₹0 on free tiers, about ₹0.30 at paid prices | the same | the same |
+| AI replies that left the user without buttons or a bill | 11 of 57 | 1 of 58 | 1 of 58 |
 
 What failed: "egg fried rice" with an egg allergy got Kung Pao Chicken although an egg-free fried rice was on the menu, and
 "order from Spice House 7" (it doesn't exist) ended in an order from a place Genie had never suggested. What we changed, and which
 first fix didn't work, is in `DECISIONS.md` (24 Dec). These are single runs, and an LLM varies: failing cases were repeated three times.
-Both runs were answered almost only by Gemini 3.5 Flash-Lite. When its daily free quota ran out, the backup models scored 8 / 9 on the
+The first two runs were answered almost only by Gemini 3.5 Flash-Lite, the third by 3.5 (43 turns) and 3.1 Flash-Lite (15). When its daily free quota ran out, the backup models scored 8 / 9 on the
 hardest requests, also with 0 violations: "egg fried rice" passed 3 of 4 times on them.
-After the later changes that day, the eight hardest passed again on the backup models (8 / 8, 0 violations, `evals/results/recheck.md`).
+The live run on 25 Dec was made before "my usual" and group orders were added. With them, ten of the hardest were repeated on localhost
+(`evals/results/hardest.md`): 0 violations, 9 / 10 at first, and the tenth was a gap in the judge, which is now fixed. Repeating #6 also showed a real
+search bug ("Dosa Junction 7" found "Dosa Junction 97"); after the fix it passed 8 out of 8 (`evals/results/six.md`). The story is in `DECISIONS.md`.
+After the later changes on 24 Dec, the eight hardest passed again on the backup models (8 / 8, 0 violations, `evals/results/recheck.md`).
 "Success" is strict: the wrong quantity, a silent swap or an untrue "I've added it" all fail.
 
 ```bash
@@ -242,8 +262,9 @@ $0.30/$2.50, Gemini 3.1 Flash-Lite $0.25/$1.50, GPT-OSS 120B on Groq $0.15/$0.60
 | M5 guardrails in code, for the saved profile and for allergies said in chat | ✅ |
 | M6 evals: 40 requests end to end, judged against the raw dataset | ✅ |
 | G1 streaming + visible tool trace · G3 live order tracking (SSE) | ✅ |
-| G2 preference memory | 🟡 an allergy said in chat can be saved to the profile in one click |
+| G2 preference memory: "my usual" from past orders, and saving an allergy said in chat to the profile | ✅ |
 | Hinglish (bonus) | ✅ |
+| Group orders by shared link (bonus) | ✅ |
 
 ## Dataset notes
 
@@ -268,3 +289,4 @@ $0.30/$2.50, Gemini 3.1 Flash-Lite $0.25/$1.50, GPT-OSS 120B on Groq $0.15/$0.60
 | 24 Dec | Claude Code | Chat screen: hidden-dish counts with reasons, picture answers, step line, and a light theme | Rejected the dark green look as not professional enough; asked for a cleaner one |
 | 24 Dec | Claude Code | Full check before release: architecture page, limit on wrong passwords, accessibility fixes | Chose an in-memory count over a new table: no database change, and its limits are written down |
 | 24 Dec | Claude Code | Compared the project with public launch checklists: rate limits, content security policy, account deletion, privacy page, 404 and error pages, share preview, GitHub checks | Left out what doesn't apply: cookie banner (one login cookie), refund policy (no payments), analytics |
+| 25 Dec | Claude Code | "My usual" and group orders by shared link, live eval run | Chose one set of rules for the whole group instead of rules per dish: simpler, and food can be shared safely |

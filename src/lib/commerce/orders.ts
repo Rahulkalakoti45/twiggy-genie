@@ -11,6 +11,7 @@ import { z } from "zod";
 import type { User } from "../auth";
 import { pool, transaction, type Queryable } from "../db";
 import { loadCart } from "./cart";
+import { closeWithOrder, eatersOf, type Eaters } from "./eaters";
 import { CommerceError } from "./errors";
 import { distanceKm, etaMinutes } from "./eta";
 import { checkDish, HIGH_VALUE_THRESHOLD } from "./guardrails";
@@ -37,7 +38,7 @@ function cartHash(cart: Cart, address: string): string {
 }
 
 /** Checks shared by preview and place. Re-run at place time because the profile or restaurant may have changed. */
-function assertOrderable(user: User, cart: Cart) {
+function assertOrderable(user: Eaters, cart: Cart) {
   if (!cart.restaurant || !cart.items.length) throw new CommerceError("CART_EMPTY", "Your cart is empty", 409);
   if (!cart.restaurant.is_open) {
     throw new CommerceError("RESTAURANT_CLOSED", `${cart.restaurant.name} is not accepting orders right now`, 409);
@@ -47,7 +48,8 @@ function assertOrderable(user: User, cart: Cart) {
   }
   const problems = cart.items.flatMap((i) => checkDish(user, i).map((v) => ({ dish_id: i.id, ...v })));
   if (problems.length) {
-    throw new CommerceError("CART_HAS_UNSAFE_ITEMS", "Some items break your diet or allergens; remove them first", 422, {
+    const who = user.people ? "everyone sharing this order" : "your diet or allergies";
+    throw new CommerceError("CART_HAS_UNSAFE_ITEMS", `Not safe for ${who}: ${problems.map((p) => p.message).join("; ")}. Remove it first`, 422, {
       violations: problems,
     });
   }
@@ -68,8 +70,8 @@ function summarize(user: User, cart: Cart) {
 }
 
 export async function previewOrder(user: User) {
-  const cart = await loadCart(user);
-  assertOrderable(user, cart);
+  const [cart, eaters] = await Promise.all([loadCart(user), eatersOf(user)]);
+  assertOrderable(eaters, cart);
   const summary = summarize(user, cart);
   const id = "cnf_" + randomBytes(16).toString("base64url");
   const expiresAt = new Date(Date.now() + confirmationTtlSeconds() * 1000);
@@ -84,6 +86,7 @@ export async function previewOrder(user: User) {
     confirmation_id: id,
     expires_at: expiresAt.toISOString(),
     ...summary,
+    ...(eaters.people && { shared_by: eaters.people }),
     budget: user.default_budget,
     over_budget: overBudget,
     requires_high_value_ack: highValue,
@@ -120,7 +123,7 @@ export async function placeOrder(user: User, input: z.infer<typeof placeOrderSch
     if (cartHash(cart, user.address) !== cnf.cart_hash) {
       throw new CommerceError("CART_CHANGED", "The cart or address changed after the preview. Call preview_order again and re-confirm.", 409);
     }
-    assertOrderable(user, cart);
+    assertOrderable(await eatersOf(user, db, true), cart); // locked: nobody can join between this check and the order
     const summary = summarize(user, cart);
     if (summary.total > HIGH_VALUE_THRESHOLD && !input.high_value_ack) {
       throw new CommerceError(
@@ -145,6 +148,7 @@ export async function placeOrder(user: User, input: z.infer<typeof placeOrderSch
     }
     await db.query("INSERT INTO order_events (order_id, status) VALUES ($1, 'PLACED')", [orderId]);
     await db.query("UPDATE order_confirmations SET used_at = now() WHERE id = $1", [input.confirmation_id]);
+    await closeWithOrder(db, user, orderId, summary.items); // before the cart is emptied: it says who had what
     await db.query("DELETE FROM cart_items WHERE user_id = $1", [user.id]);
     await db.query("UPDATE carts SET restaurant_id = NULL, updated_at = now() WHERE user_id = $1", [user.id]);
     return orderId;

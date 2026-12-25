@@ -16,24 +16,31 @@ export const claimsAdded = (text: string) => /\bI(['’]ve| have)? (just )?added
  * `known` = names that are real: cuisines on offer, plus dishes and restaurants the tools returned.
  */
 export function optionsFor(text: string, known: string[], limit: number | null): string[] | null {
-  if (!/\?\s*$/.test(text)) return null;
+  if (!/\?\s*$/.test(text)) {
+    // Some models add a list or "(Pick one.)" after the question, or write "Let me know if you'd like one of those."
+    const offered = /\?|\b(let me know|just (say|tell me)|if you(['’]d| would) like)\b/i.test(text) ? namedIn(text, known) : [];
+    return offered.length ? offered : null;
+  }
   if (limit !== null && mentionsMoreThan(text, limit)) return ["Yes, go ahead", `No, stay under ₹${limit}`];
   return namedIn(text, known);
 }
 
 /** The model's own buttons, unless they are about something else than its question ("Schezwan Fried Rice?" [South Indian]). */
 export function matchingOptions(question: string, options: string[], known: string[]): string[] {
-  const q = question.toLowerCase();
+  const q = plainSpaces(question).toLowerCase();
   if (options.some((o) => q.includes(withoutSize(o).toLowerCase()))) return options;
   const named = namedIn(question, known);
   return named.length ? named : options;
 }
 
+/** GPT-OSS writes "Dosa Junction 7" with a special narrow space, which looks the same but doesn't match. */
+export const plainSpaces = (text: string) => text.replace(/[\u00a0\u2000-\u200a\u202f]/g, " ").replace(/[\u2010\u2011]/g, "-");
+
 const withoutSize = (name: string) => name.replace(/ \([^)]*\)$/, "");
 
 /** Which of these real names the text mentions, in the order it mentions them. */
 export function namedIn(text: string, known: string[]): string[] {
-  const t = text.toLowerCase();
+  const t = plainSpaces(text).toLowerCase();
   const named = [...new Set(known)].filter((n) => t.includes(n.toLowerCase()));
   return named
     .filter((n) => !named.some((other) => other !== n && other.includes(n))) // "Masala Dosa" inside "Mysore Masala Dosa"

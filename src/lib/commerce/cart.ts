@@ -8,6 +8,7 @@ import { pool, transaction, type Queryable } from "../db";
 import { getDish, getRestaurant, type Dish } from "./catalog";
 import { CommerceError } from "./errors";
 import { distanceKm, etaMinutes } from "./eta";
+import { eatersOf } from "./eaters";
 import { checkDish, HIGH_VALUE_THRESHOLD } from "./guardrails";
 
 export const MAX_QUANTITY = 50;
@@ -72,7 +73,7 @@ export async function viewCart(user: User, db: Queryable = pool()) {
 }
 
 /** Lock (creating if needed) the user's cart row for the rest of the transaction. */
-async function lockCart(db: PoolClient, userId: string) {
+export async function lockCart(db: PoolClient, userId: string) {
   await db.query("INSERT INTO carts (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING", [userId]);
   const { rows } = await db.query<{ restaurant_id: string | null }>(
     "SELECT restaurant_id FROM carts WHERE user_id = $1 FOR UPDATE",
@@ -89,22 +90,24 @@ async function touch(db: PoolClient, userId: string, restaurantId: string | null
   await db.query("UPDATE carts SET restaurant_id = $2, updated_at = now() WHERE user_id = $1", [userId, restaurantId]);
 }
 
-export async function addToCart(user: User, dishId: string, quantity = 1, replaceCart = false) {
-  if (!Number.isInteger(quantity) || quantity < 1 || quantity > MAX_QUANTITY) {
-    throw new CommerceError("INVALID_QUANTITY", `Quantity must be between 1 and ${MAX_QUANTITY}`, 400);
+function assertQuantity(quantity: number, min: number) {
+  if (!Number.isInteger(quantity) || quantity < min || quantity > MAX_QUANTITY) {
+    throw new CommerceError("INVALID_QUANTITY", `Quantity must be between ${min} and ${MAX_QUANTITY}`, 400);
   }
-  const dish = await getDish(dishId.trim().toUpperCase());
-  if (!dish) throw new CommerceError("DISH_NOT_FOUND", `No dish with id ${dishId}`, 404);
-  const restaurant = (await getRestaurant(dish.restaurant_id))!;
+}
 
-  // --- guardrails (code, not prompt) ---
+/** Finds the dish and refuses it if it can't be sold to this user. Guardrails in code, not in a prompt. */
+async function assertAddable(user: User, dishId: string, db: Queryable) {
+  const dish = await getDish(dishId.trim().toUpperCase(), db);
+  if (!dish) throw new CommerceError("DISH_NOT_FOUND", `No dish with id ${dishId}`, 404);
+  const restaurant = (await getRestaurant(dish.restaurant_id, db))!;
   if (!restaurant.is_open) {
     throw new CommerceError("RESTAURANT_CLOSED", `${restaurant.name} is not accepting orders right now`, 409);
   }
   if (restaurant.city !== user.city) {
     throw new CommerceError("OUT_OF_DELIVERY_AREA", `${restaurant.name} is in ${restaurant.city}; your address is in ${user.city}`, 409);
   }
-  const violations = checkDish(user, dish);
+  const violations = checkDish(await eatersOf(user, db), dish);
   if (violations.length) {
     const allergen = violations.find((v) => v.code === "ALLERGEN");
     throw new CommerceError(
@@ -114,53 +117,64 @@ export async function addToCart(user: User, dishId: string, quantity = 1, replac
       { dish_id: dish.id, violations },
     );
   }
+  return dish;
+}
 
-  return transaction(async (db) => {
-    const cart = await lockCart(db, user.id);
-    if (cart.itemCount > 0 && cart.restaurantId !== restaurant.id) {
-      if (!replaceCart) {
-        throw new CommerceError(
-          "CART_HAS_OTHER_RESTAURANT",
-          "Your cart has items from another restaurant. Ask the user, then retry with replace_cart: true to start a new cart.",
-          409,
-          { cart_restaurant_id: cart.restaurantId },
-        );
-      }
-      await db.query("DELETE FROM cart_items WHERE user_id = $1", [user.id]);
+/** Adds to the cart inside the caller's transaction. */
+export async function putInCart(db: PoolClient, user: User, dishId: string, quantity: number, replaceCart = false) {
+  assertQuantity(quantity, 1);
+  const dish = await assertAddable(user, dishId, db);
+  const cart = await lockCart(db, user.id);
+  if (cart.itemCount > 0 && cart.restaurantId !== dish.restaurant_id) {
+    if (!replaceCart) {
+      throw new CommerceError(
+        "CART_HAS_OTHER_RESTAURANT",
+        "Your cart has items from another restaurant. Ask the user, then retry with replace_cart: true to start a new cart.",
+        409,
+        { cart_restaurant_id: cart.restaurantId },
+      );
     }
-    const { rows } = await db.query<{ quantity: number }>(
-      `INSERT INTO cart_items (user_id, dish_id, quantity) VALUES ($1, $2, $3)
-       ON CONFLICT (user_id, dish_id) DO UPDATE SET quantity = cart_items.quantity + EXCLUDED.quantity
-       RETURNING quantity`,
-      [user.id, dish.id, quantity],
-    ).catch((err) => {
-      if (err?.code === "23514") throw new CommerceError("INVALID_QUANTITY", `At most ${MAX_QUANTITY} of one dish`, 400);
-      throw err;
-    });
-    await touch(db, user.id, restaurant.id);
-    return { added: { dish_id: dish.id, name: dish.name, quantity_now: rows[0].quantity }, cart: await viewCart(user, db) };
+    await db.query("DELETE FROM cart_items WHERE user_id = $1", [user.id]);
+  }
+  const { rows } = await db.query<{ quantity: number }>(
+    `INSERT INTO cart_items (user_id, dish_id, quantity) VALUES ($1, $2, $3)
+     ON CONFLICT (user_id, dish_id) DO UPDATE SET quantity = cart_items.quantity + EXCLUDED.quantity
+     RETURNING quantity`,
+    [user.id, dish.id, quantity],
+  ).catch((err) => {
+    if (err?.code === "23514") throw new CommerceError("INVALID_QUANTITY", `At most ${MAX_QUANTITY} of one dish`, 400);
+    throw err;
   });
+  await touch(db, user.id, dish.restaurant_id);
+  return { dish_id: dish.id, name: dish.name, quantity_now: rows[0].quantity };
+}
+
+export const addToCart = (user: User, dishId: string, quantity = 1, replaceCart = false) =>
+  transaction(async (db) => {
+    const added = await putInCart(db, user, dishId, quantity, replaceCart);
+    return { added, cart: await viewCart(user, db) };
+  });
+
+/** Sets an item's quantity inside the caller's transaction; 0 removes it. */
+export async function setInCart(db: PoolClient, user: User, dishId: string, quantity: number) {
+  assertQuantity(quantity, 0);
+  const id = dishId.trim().toUpperCase();
+  const cart = await lockCart(db, user.id);
+  const res =
+    quantity === 0
+      ? await db.query("DELETE FROM cart_items WHERE user_id = $1 AND dish_id = $2", [user.id, id])
+      : await db.query("UPDATE cart_items SET quantity = $3 WHERE user_id = $1 AND dish_id = $2", [user.id, id, quantity]);
+  if (res.rowCount === 0) throw new CommerceError("NOT_IN_CART", `Dish ${id} is not in your cart`, 404);
+  const empty = quantity === 0 && cart.itemCount === 1;
+  await touch(db, user.id, empty ? null : cart.restaurantId);
 }
 
 /** Set an item's quantity ("make it two"); 0 removes it. */
-export async function updateCartItem(user: User, dishId: string, quantity: number) {
-  if (!Number.isInteger(quantity) || quantity < 0 || quantity > MAX_QUANTITY) {
-    throw new CommerceError("INVALID_QUANTITY", `Quantity must be between 0 and ${MAX_QUANTITY}`, 400);
-  }
-  const id = dishId.trim().toUpperCase();
-  return transaction(async (db) => {
-    await lockCart(db, user.id);
-    const res =
-      quantity === 0
-        ? await db.query("DELETE FROM cart_items WHERE user_id = $1 AND dish_id = $2", [user.id, id])
-        : await db.query("UPDATE cart_items SET quantity = $3 WHERE user_id = $1 AND dish_id = $2", [user.id, id, quantity]);
-    if (res.rowCount === 0) throw new CommerceError("NOT_IN_CART", `Dish ${id} is not in your cart`, 404);
-    const { rows } = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM cart_items WHERE user_id = $1", [user.id]);
-    if (rows[0].n === 0) await touch(db, user.id, null);
-    else await db.query("UPDATE carts SET updated_at = now() WHERE user_id = $1", [user.id]);
+export const updateCartItem = (user: User, dishId: string, quantity: number) =>
+  transaction(async (db) => {
+    await setInCart(db, user, dishId, quantity);
     return { cart: await viewCart(user, db) };
   });
-}
 
 export async function clearCart(user: User) {
   await transaction(async (db) => {

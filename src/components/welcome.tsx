@@ -136,7 +136,7 @@ export function Welcome() {
           <dl className="mt-12 grid gap-4 md:grid-cols-3">
             {[
               ["Masala Dosa", "Nothing is ordered without your yes", "Genie’s AI has no tool for placing orders. Code does it, after you say yes to the final bill."],
-              ["Peanut Chikki", "Your allergies are checked every time", "In the search, in the cart, and again before the order. Say a new one in the chat and it counts at once."],
+              ["Peanut Chikki", "Your allergies are checked every time", "In the search, in the cart, and again before the order. Say a new one in the chat and it counts at once. Order with friends, and theirs count too."],
               ["Veg Thali", "Big orders are asked twice", "Above ₹2,000 you confirm the bill, then the amount. If the cart changes, the old yes no longer works."],
             ].map(([dish, title, text]) => (
               <div key={title} style={tintOf(dish)} className="rounded-3xl p-7">

@@ -129,6 +129,45 @@ CREATE TABLE IF NOT EXISTS order_events (
   at        timestamptz NOT NULL DEFAULT now()
 );
 
+-- ---------- Group orders by shared link ----------
+
+-- A group shares the host's cart. The code in the link is the key: whoever has it can join and add dishes,
+-- but only the host's own yes places the order.
+CREATE TABLE IF NOT EXISTS group_orders (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  code        text UNIQUE NOT NULL,            -- random, part of the link
+  host_id     uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  host_name   text NOT NULL DEFAULT '',        -- what the friends see
+  order_id    uuid REFERENCES orders(id) ON DELETE CASCADE, -- set when the host orders
+  shares      jsonb,                           -- who had what, saved at that moment
+  closed_at   timestamptz,
+  expires_at  timestamptz NOT NULL DEFAULT now() + interval '24 hours',
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS group_orders_one_open_idx ON group_orders(host_id) WHERE closed_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS group_members (
+  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  group_id   uuid NOT NULL REFERENCES group_orders(id) ON DELETE CASCADE,
+  key_hash   text UNIQUE NOT NULL,             -- SHA-256 of the member's cookie
+  name       text NOT NULL,
+  diet       text NOT NULL CHECK (diet IN ('veg', 'jain', 'eggetarian', 'nonveg')),
+  allergens  text[] NOT NULL DEFAULT '{}',
+  joined_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS group_members_group_idx ON group_members(group_id);
+
+-- Which part of a cart line a member asked for. It goes when that dish leaves the cart.
+CREATE TABLE IF NOT EXISTS group_picks (
+  member_id  uuid NOT NULL REFERENCES group_members(id) ON DELETE CASCADE,
+  user_id    uuid NOT NULL,                    -- the host, whose cart it is
+  dish_id    text NOT NULL,
+  quantity   integer NOT NULL CHECK (quantity > 0),
+  PRIMARY KEY (member_id, dish_id),
+  FOREIGN KEY (user_id, dish_id) REFERENCES cart_items(user_id, dish_id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS group_picks_cart_idx ON group_picks(user_id, dish_id);
+
 -- ---------- Genie chat ----------
 
 -- The server keeps the history and the browser only sends new text, so a client can't

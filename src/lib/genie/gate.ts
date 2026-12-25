@@ -3,10 +3,10 @@
 // Pure functions over the saved conversation, so every rule is unit-tested.
 import type { UIMessage } from "ai";
 import type { viewCart } from "../commerce/cart";
-import type { Profile } from "../commerce/guardrails";
+import { combineProfiles, STRICTNESS, type Profile } from "../commerce/guardrails";
 import type { getOrder } from "../commerce/orders";
 import type { Diet } from "../validation";
-import { agrees, isBareReference, isVague, isYes, statedAllergens, statedDiet, statedLimit, statedPortions, wantsBill, wantsCancel } from "./intent";
+import { agrees, isBareReference, isVague, isYes, statedAllergens, statedDiet, statedLimit, statedPortions, wantsBill, wantsCancel, wantsUsual } from "./intent";
 import { mentionsMoreThan } from "./options";
 
 /** Written by our code (never by the model) when it asks "shall I place this order?". */
@@ -50,6 +50,7 @@ export type Decision =
   | { kind: "place"; confirm: ConfirmRequest }
   | { kind: "reconfirm_amount"; confirm: ConfirmRequest }
   | { kind: "bill" }
+  | { kind: "usual"; which: "most_often" | "last"; limit: number | null }
   | { kind: "agent"; mustAsk: boolean; mayAsk: boolean; mayCancel: boolean; limit: number | null; limitIsFirm: boolean };
 
 /**
@@ -74,6 +75,9 @@ export function decide(history: GenieMessage[], text: string, cartEmpty: boolean
   const justAsked = !!previous?.parts.some((p) => p.type === "data-asked");
   const nothingToGoOn = (isVague(text) && cartEmpty) || (isBareReference(text) && cartEmpty && history.length === 0);
   const limit = currentLimit(history, text);
+  // Only with an empty cart: otherwise "the usual" could throw away food they already picked.
+  const which = cartEmpty ? wantsUsual(text) : null;
+  if (which) return { kind: "usual", which, limit };
   // "It's ₹184, over your ₹150. Go ahead?" "Yes": that settles it. The bill still points out the total.
   const agreedToGoOver = limit !== null && !!previous && mentionsMoreThan(textOf(previous), limit) && agrees(text);
   return {
@@ -110,19 +114,13 @@ const currentLimit = (history: GenieMessage[], text: string): number | null => l
 export const currentPortions = (history: GenieMessage[], text: string): number | null =>
   latest(history, text, (t) => statedPortions(t) ?? undefined) ?? null;
 
-const STRICTNESS: Diet[] = ["nonveg", "eggetarian", "veg", "jain"];
-
 /**
  * Allergies and diet the user mentioned anywhere in this chat, on top of the saved profile.
  * Mentions only ever make the rules stricter; loosening them needs a profile change.
  */
 export function statedProfile(history: GenieMessage[], text: string): Profile {
   const said = [...history.filter((m) => m.role === "user").map(textOf), text];
-  const diets = said.map(statedDiet).filter((d) => d !== null);
-  return {
-    allergens: [...new Set(said.flatMap(statedAllergens))],
-    diet: diets.reduce<Diet>((a, b) => (STRICTNESS.indexOf(b) > STRICTNESS.indexOf(a) ? b : a), "nonveg"),
-  };
+  return combineProfiles(said.map((t) => ({ diet: statedDiet(t) ?? "nonveg", allergens: statedAllergens(t) })));
 }
 
 /** What this message adds that neither the saved profile nor the earlier chat had. */

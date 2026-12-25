@@ -2,6 +2,7 @@
 // Searching them is in search.ts.
 import type { User } from "../auth";
 import { pool, type Queryable } from "../db";
+import { eatersOf } from "./eaters";
 import { CommerceError } from "./errors";
 import { distanceKm, etaMinutes, round1 } from "./eta";
 import { checkDish } from "./guardrails";
@@ -101,17 +102,17 @@ export function dishView(d: Dish, km: number) {
 export async function getMenu(user: User, restaurantId: string) {
   const r = await getRestaurant(restaurantId.trim().toUpperCase());
   if (!r) throw new CommerceError("RESTAURANT_NOT_FOUND", `No restaurant with id ${restaurantId}`, 404);
-  const { rows: dishes } = await pool().query<Dish>(
-    `SELECT ${DISH_COLS} FROM dishes d WHERE d.restaurant_id = $1 ORDER BY d.id`,
-    [r.id],
-  );
+  const [{ rows: dishes }, eaters] = await Promise.all([
+    pool().query<Dish>(`SELECT ${DISH_COLS} FROM dishes d WHERE d.restaurant_id = $1 ORDER BY d.id`, [r.id]),
+    eatersOf(user),
+  ]);
   const km = distanceKm(r, user);
   const delivers = r.city === user.city;
   return {
     restaurant: restaurantView(r, user),
     ...(!delivers && { notice: `This restaurant is in ${r.city}; your address is in ${user.city}, so it can't deliver to you.` }),
     dishes: dishes.map((d) => {
-      const violations = checkDish(user, d);
+      const violations = checkDish(eaters, d);
       return {
         ...dishView(d, km),
         allowed_for_you: violations.length === 0,

@@ -4,11 +4,15 @@ import type { GenieData, GenieMessage } from "@/lib/genie/gate";
 import { rupees } from "./api";
 import { Choices, hasPictures } from "./choices";
 import { DishArt, tintOf } from "./dish-art";
+import { ShareLink } from "./group";
 import { flyToPlate } from "./moments";
 import { allergenLabel, DIET_LABEL } from "./profile-fields";
 import { VegMark } from "./side-panel";
 import { KeptAway, Steps } from "./steps";
 import type { Diet } from "@/lib/validation";
+
+/** Some models write **bold**. The chat shows plain text. */
+const withoutStars = (text: string) => text.replace(/\*\*(.+?)\*\*/g, "$1");
 
 type Part = GenieMessage["parts"][number];
 type ToolPart = Extract<Part, { type: "dynamic-tool" }>;
@@ -31,6 +35,7 @@ export function Message({ message, live, actions }: { message: GenieMessage; liv
   }
   const { metadata: m } = message;
   const tools = message.parts.filter((p) => p.type === "dynamic-tool").filter((p) => p.toolName !== "ask_user");
+  const groupLink: string | undefined = lastOutput(message, "group_order")?.link;
   const asked = message.parts.findLast((p) => p.type === "data-asked")?.data;
   return (
     <div className="space-y-4">
@@ -45,9 +50,10 @@ export function Message({ message, live, actions }: { message: GenieMessage; liv
         }
         if (part.type === "text" && lastOutput(message, "place_order")) return <p key={i} className="rise font-display text-3xl leading-tight font-bold text-balance">{part.text}</p>;
         // A question is the one thing to read here, so it is as big as the page's headings.
-        if (part.type === "text" && next?.type === "data-asked") return <p key={i} className="rise font-display text-3xl leading-[1.08] font-bold text-balance sm:text-4xl">{part.text}</p>;
+        if (part.type === "text" && next?.type === "data-asked") return <p key={i} className="rise font-display text-3xl leading-[1.08] font-bold text-balance sm:text-4xl">{withoutStars(part.text)}</p>;
         return <PartView key={i} part={part} live={live} actions={actions} />;
       })}
+      {groupLink && <div className="max-w-md rounded-2xl border border-line bg-card p-4"><ShareLink code={groupLink.split("/g/")[1]} /></div>}
       {live && !hasPictures(asked?.options) && <OtherDishes message={message} actions={actions} />}
       {m?.latency_ms !== undefined && (
         <p className="text-sm text-muted">
@@ -61,7 +67,7 @@ export function Message({ message, live, actions }: { message: GenieMessage; liv
 function PartView({ part, live, actions }: { part: Part; live: boolean; actions: MessageActions }) {
   switch (part.type) {
     case "text":
-      return part.text.trim() ? <p className="text-xl leading-snug whitespace-pre-wrap">{part.text}</p> : null;
+      return part.text.trim() ? <p className="text-xl leading-snug whitespace-pre-wrap">{withoutStars(part.text)}</p> : null;
     case "data-noted":
       return <Noted noted={part.data} actions={actions} />;
     case "data-asked":

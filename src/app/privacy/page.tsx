@@ -13,12 +13,14 @@ const SECTIONS: [string, string[]][] = [
     "With an account: your email, name, diet, allergies, city, delivery address and usual budget. Your password is saved only as a hash, which can’t be turned back into the password. Please use a password you use nowhere else, and you don’t have to give a real address.",
     "As a guest: only the diet, allergies, city and budget of the guest you picked.",
     "For both: your cart, orders and chats, so they are still there when you come back.",
+    "In a group order: the name, diet and allergies each friend types, and the dishes they picked. They are deleted with the host’s account.",
   ]],
   ["Who sees it", [
-    "Your chat messages, diet, allergies, city, budget and cart go to an AI company, Google or Groq, to write the replies. We don’t add your name, email or address. Google’s free service may use what it receives to improve its products, so don’t type anything private in the chat.",
+    "Your chat messages, diet, allergies, city, budget, cart and past orders go to an AI company, Google or Groq, to write the replies. We don’t add your name, email or address. Google’s free service may use what it receives to improve its products, so don’t type anything private in the chat.",
     "The site runs on Vercel and the database on Neon. If you connect your own AI, it can see your profile, cart and orders. We don’t sell data, and there are no ads and no analytics.",
+    "Everybody with a group link sees the names, diets, allergies and dishes of that group, but not the address. The AI company gets only the combined diet and allergies, never the friends’ names. Your own AI, if you connect one, can see them.",
   ]],
-  ["Cookies", ["One cookie keeps you logged in for 30 days. There are no tracking cookies, so there is no cookie banner."]],
+  ["Cookies", ["One cookie keeps you logged in for 30 days. In a group order, another one remembers for two days which friend you are. There are no tracking cookies, so there is no cookie banner."]],
   ["Delete your data", ["Click your diet at the top of the chat, then “Delete my account”. It removes your profile, cart, orders and chats from our database at once and can’t be undone. It works for guests too."]],
 ];
 
@@ -34,7 +36,7 @@ export default function Privacy() {
         </section>
       ))}
       <p className="mt-10 text-lg">Questions? <a href={`${REPO_URL}/issues`} className="font-semibold text-accent underline underline-offset-2">Ask on GitHub</a>. Issues there are public.</p>
-      <p className="mt-3 text-muted">Last changed on 24 December 2026</p>
+      <p className="mt-3 text-muted">Last changed on 25 December 2026</p>
     </main>
   );
 }

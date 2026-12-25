@@ -1,13 +1,15 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { GroupView } from "@/lib/commerce/groups";
 import type { CartView, GenieData, GenieMessage, OrderView } from "@/lib/genie/gate";
 import { api, errorText, rupees, type PublicUser } from "./api";
 import { Chat } from "./chat";
 import { ConnectDialog, ProfileDialog } from "./dialogs";
+import { GroupPanel, StartGroupDialog } from "./group";
 import { Petals } from "./moments";
-import { allergenLabel, DIET_LABEL } from "./profile-fields";
+import { eatsLabel } from "./profile-fields";
 import { CartPanel, OrderPanel } from "./side-panel";
 
 type Props = {
@@ -17,6 +19,9 @@ type Props = {
   conversation: { id: string; messages: GenieMessage[] } | null;
   /** What this user can order in their city. */
   cuisines: string[];
+  group: GroupView | null;
+  /** The order they repeat most, if it can be ordered today. */
+  usual: { dish: string; total: number; times: number } | null;
 };
 
 export function GenieApp(initial: Props) {
@@ -28,8 +33,9 @@ export function GenieApp(initial: Props) {
   const [order, setOrder] = useState(initial.order);
   const [chat, setChat] = useState({ key: 0, conversation: initial.conversation });
   const [busy, setBusy] = useState(false);
-  const [dialog, setDialog] = useState<"profile" | "connect" | null>(null);
+  const [dialog, setDialog] = useState<"profile" | "connect" | "group" | null>(null);
   const [panelOpen, setPanelOpen] = useState(false); // phones only; always visible on wide screens
+  const [group, setGroup] = useState(initial.group);
   const [notice, setNotice] = useState("");
   const outboxRef = useRef<((text: string) => void) | null>(null);
 
@@ -38,6 +44,19 @@ export function GenieApp(initial: Props) {
     if (part.type === "data-cart") setCart(part.data as CartView);
     if (part.type === "data-order") setOrder(part.data as OrderView);
   }, []);
+
+  // Friends change the shared cart from their own phones, so look for news. Not while Genie works: the stream has it first.
+  const together = group?.status === "open";
+  useEffect(() => {
+    if (busy) return;
+    const load = () => {
+      if (document.visibilityState !== "visible") return;
+      api<{ group: GroupView | null; cart: CartView }>("/api/groups").then((now) => { setGroup(now.group); setCart(now.cart); }, () => {});
+    };
+    const first = setTimeout(load); // after every reply too: Genie may have opened a group, or ordered
+    const timer = together ? setInterval(load, 4000) : undefined;
+    return () => { clearTimeout(first); clearInterval(timer); };
+  }, [busy, together]);
 
   const isSaved = (n: GenieData["noted"]) => n.allergens.every((a) => user.allergens.includes(a)) && (!n.diet || n.diet === user.diet);
   async function saveNoted(n: GenieData["noted"]) {
@@ -75,28 +94,31 @@ export function GenieApp(initial: Props) {
       <header className="flex items-center border-b border-line bg-card gap-2 px-4 py-3 sm:gap-4 sm:px-6">
         <p className="font-display text-3xl leading-none font-extrabold translate-y-[0.08em]">Twiggy</p>
         <button onClick={() => setDialog("profile")} className="min-w-0 truncate rounded-full border border-line px-3 py-1.5 text-sm font-medium hover:border-ink" title="Edit your profile">
-          {DIET_LABEL[user.diet]}{user.allergens.length ? `, no ${user.allergens.map(allergenLabel).join(", ")}` : ""} in {user.city}
+          {eatsLabel(user)} in {user.city}
         </button>
         <nav className="ml-auto flex shrink-0 gap-3 text-sm font-semibold sm:gap-5">
+          {!together && <button onClick={() => setDialog("group")} className="hidden hover:underline md:block">Order together</button>}
           <button onClick={() => setDialog("connect")} className="hidden hover:underline sm:block">Use your own AI</button>
-          <button disabled={busy} onClick={() => setChat((c) => ({ key: c.key + 1, conversation: null }))} className="hover:underline">New chat</button>
+          <button disabled={busy} onClick={() => { setChat((c) => ({ key: c.key + 1, conversation: null })); router.refresh(); }} className="hover:underline">New chat</button>
           <button onClick={() => setPanelOpen((o) => !o)} aria-expanded={panelOpen} data-plate className="hover:underline lg:hidden">{panelOpen ? "Back to chat" : panelLabel}</button>
         </nav>
       </header>
       {notice && <p role="alert" className="px-4 pt-2 font-semibold text-chilli sm:px-6">{notice} <button onClick={() => setNotice("")} className="underline">Dismiss</button></p>}
       <main className="flex min-h-0 flex-1">
         <div className={`min-w-0 flex-1 flex-col ${panelOpen ? "hidden lg:flex" : "flex"}`}>
-          <Chat key={chat.key} cuisines={initial.cuisines} conversation={chat.conversation} outboxRef={outboxRef} onBusy={setBusy} onData={onData} actions={{ saveNoted, isSaved, choose, cartCount: cart.items.length }} />
+          <Chat key={chat.key} cuisines={initial.cuisines} usual={initial.usual} conversation={chat.conversation} outboxRef={outboxRef} onBusy={setBusy} onData={onData} actions={{ saveNoted, isSaved, choose, cartCount: cart.items.length }} />
         </div>
         <aside className={`w-full space-y-6 overflow-x-hidden overflow-y-auto border-line p-5 lg:block lg:w-96 lg:border-l lg:p-6 ${panelOpen ? "block" : "hidden"}`}>
           {/* While food is on its way and the cart is empty, the plate shows that order. */}
           {!(cart.empty && active) && <CartPanel cart={cart} busy={busy} onCart={setCart} onCheckout={() => { setPanelOpen(false); outboxRef.current?.("Show me the final bill"); }} />}
           {order && <OrderPanel key={order.order_id} order={order} showPlate={cart.empty && !!active} onOrder={setOrder} />}
+          <GroupPanel group={group} onStart={() => setDialog("group")} onClosed={() => setGroup(null)} />
           <button onClick={() => setDialog("connect")} className="text-sm font-semibold underline underline-offset-2 sm:hidden">Use your own AI</button>
         </aside>
       </main>
       {moment && moment !== momentOf(initial.order) && <Petals key={moment} />}
       {dialog === "profile" && <ProfileDialog user={user} onSaved={saveUser} onClose={() => setDialog(null)} />}
+      {dialog === "group" && <StartGroupDialog user={user} onStarted={(g) => { setGroup(g); setPanelOpen(true); }} onClose={() => setDialog(null)} />}
       {dialog === "connect" && <ConnectDialog onClose={() => setDialog(null)} />}
     </div>
   );

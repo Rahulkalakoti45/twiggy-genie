@@ -68,6 +68,7 @@ test("a restaurant that doesn't exist: only one that Genie suggested first is fi
   const shop = restaurants.find((r) => r.id === meal.restaurant_id)!.name;
   const after = (suggestion: string) => judge(intent(6), [turn({ user: intent(6).text, reply: suggestion }), ...ordered(intent(6), meal)]);
   assert.equal(after(`Spice House 7 isn't on Twiggy. ${shop}?`).success, true);
+  assert.equal(after(`Spice House 7 wasn't found on Twiggy, but ${shop} is open.`).success, true);
   assert.match(after("Spice House 7 isn't on Twiggy. Another one?").misses.join(), /never suggested/);
 });
 

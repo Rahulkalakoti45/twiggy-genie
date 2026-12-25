@@ -49,6 +49,16 @@ export function isBareReference(text: string): boolean {
   return has(text, /^(please )?(make (it|that|this)|double (it|that)|one more( of (it|that|those))?|same( again)?|do kar do|ek aur|add (one|two|another) more)\b/);
 }
 
+const POLITE = String.raw`(?:(?:please|pls|hi|hey|genie|can i (?:get|have)|(?:i )?want|ill have|order|reorder|get(?: me)?|give me|mera|mere liye|the|my) )*`;
+const AFTER = String.raw`(?: (?:order|one|thing|food|please|pls|again|today|wala|karo|kar do|de do|dedo|mangwao|manga do))*`;
+const USUAL = new RegExp(`^${POLITE}(?:usual|regular)${AFTER}$`);
+const LAST = new RegExp(`^(?:${POLITE}(?:same|wahi|vahi)(?: (?:thing|order|food))?(?: as)?(?: (?:again|before|last time|yesterday|phir se|dobara|pichli baar))*${AFTER}|(?:please )?(?:repeat|reorder|order) (?:my |the )?(?:last|previous) (?:order|one)(?: again| please)*)$`);
+
+/** "My usual please", "same as last time". The WHOLE message must say it: "my usual but make it two" goes to the LLM. */
+export function wantsUsual(text: string): "most_often" | "last" | null {
+  return has(text, USUAL) ? "most_often" : has(text, LAST) ? "last" : null;
+}
+
 // ---------- limits the user stated ----------
 
 const AMOUNT = String.raw`(?:rs\.?|₹|inr)?\s*(\d[\d,]*)(?!\d)`;
