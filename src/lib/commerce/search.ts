@@ -3,7 +3,7 @@
 // rules in plain, testable code (see filterCatalogue) instead of a large dynamic SQL string.
 import { z } from "zod";
 import type { User } from "../auth";
-import { normalizeCity } from "../cities";
+import { CITIES, normalizeCity, type City } from "../cities";
 import { ALLERGENS, DIETS } from "../validation";
 import { dishView, loadCity, restaurantView, type Dish, type Restaurant } from "./catalog";
 import { eatersOf } from "./eaters";
@@ -168,6 +168,17 @@ export async function cuisinesFor(user: User, stated?: Profile): Promise<OnOffer
     notSold: CUISINES.filter((c) => !restaurants.some((r) => r.is_open && r.cuisine === c)),
   };
 }
+
+/** Real dishes with today's best price, for visitors who haven't logged in yet. Dishes nobody sells in the city are left out. */
+export async function menuSamples(city: City, names: string[]) {
+  const { restaurants, dishes } = await loadCity(city);
+  const open = new Map(restaurants.filter((r) => r.is_open).map((r) => [r.id, r]));
+  return names.flatMap((name) => {
+    const cheapest = dishes.filter((d) => open.has(d.restaurant_id) && d.name.startsWith(name)).sort((a, b) => a.price - b.price)[0];
+    return cheapest ? [{ name, price: cheapest.price, eta_minutes: etaMinutes(cheapest.prep_minutes, distanceKm(open.get(cheapest.restaurant_id)!, CITIES[city])) }] : [];
+  });
+}
+export type MenuSample = Awaited<ReturnType<typeof menuSamples>>[number];
 
 /** For a search that found nothing: say so clearly, and name similar restaurants, open or closed. */
 export function noMatchHint(restaurants: Pick<Restaurant, "id" | "name" | "is_open">[], query: string | undefined, available: string): string {

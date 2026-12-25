@@ -5,8 +5,9 @@ import { DefaultChatTransport } from "ai";
 import { useEffect, useRef, useState } from "react";
 import { textOf, type GenieMessage } from "@/lib/genie/gate";
 import { readableError, rupees } from "./api";
-import { DishArt, tintOf } from "./dish-art";
-import { Cooking } from "./moments";
+import { DishPhoto } from "./dish-photo";
+import { MicIcon, SendIcon } from "./icons";
+import { Thinking } from "./moments";
 import { Message, type MessageActions } from "./message";
 import { forEars, useVoice, type VoiceLanguage } from "./voice";
 
@@ -111,13 +112,12 @@ export function Chat({ cuisines, usual, conversation, outboxRef, onBusy, onData,
         <div className={`mx-auto flex min-h-full max-w-3xl flex-col gap-7 py-6 ${messages.length ? "justify-end" : "justify-center"}`} role="log">
           {!messages.length && (
             <div className="space-y-8">
-              <h1 className="font-display text-5xl leading-[0.92] font-bold tracking-[-0.02em] text-balance sm:text-7xl">What do you feel like eating?</h1>
-              <div className="grid gap-2.5 sm:grid-cols-2">
+              <h1 className="title text-4xl leading-[1.05] sm:text-6xl">What do you feel like eating?</h1>
+              <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-4">
                 {ideas.slice(0, 4).map(({ text, dish, label }, i) => (
-                  <button key={text} onClick={() => send(text)} style={{ ...tintOf(dish), animationDelay: `${i * 60}ms` }}
-                    className="tile rise group relative flex min-h-26 flex-col items-start p-4 text-left sm:min-h-44 sm:p-5">
-                    <span className="block max-w-[62%] font-display text-xl leading-[1.08] font-bold sm:text-2xl">{label}</span>
-                    <DishArt name={dish} className="absolute -right-5 -bottom-7 size-32 transition-transform duration-500 group-hover:rotate-45 sm:-right-7 sm:-bottom-9 sm:size-44" />
+                  <button key={text} onClick={() => send(text)} style={{ animationDelay: `${i * 60}ms` }} className="pick rise">
+                    <span className="block aspect-[4/3] overflow-hidden rounded-3xl sm:aspect-square"><DishPhoto name={dish} large eager className="size-full" /></span>
+                    <span className="mt-3 block text-lg leading-snug font-bold">{label}</span>
                   </button>
                 ))}
               </div>
@@ -127,32 +127,28 @@ export function Chat({ cuisines, usual, conversation, outboxRef, onBusy, onData,
             <Message key={m.id} message={m} live={!busy && i === messages.length - 1}
               actions={{ ...actions, send, edit: () => input.current?.focus() }} />
           ))}
-          {waiting && <Cooking />}
-          {error && <p role="alert" className="w-fit rounded-lg border border-line bg-card px-3 py-2 font-medium text-chilli">{error.message}</p>}
+          {waiting && <Thinking />}
+          {error && <p role="alert" className="w-fit rounded-xl bg-tint px-4 py-2.5 font-semibold text-chilli">{error.message}</p>}
         </div>
       </div>
       {/* The same gutter as the messages above, so both line up when the scrollbar takes space. */}
       <div className="overflow-y-hidden px-4 pt-2 pb-4 [scrollbar-gutter:stable] sm:px-8">
-        <form onSubmit={(e) => { e.preventDefault(); send(draft); }} className="mx-auto flex max-w-3xl items-end gap-2">
-          {voice.supported && (
-            <div className="relative shrink-0">
-              <button type="button" onClick={() => (voice.listening ? voice.stop() : voice.listen(language))} disabled={busy} aria-pressed={voice.listening}
-                aria-label={voice.listening ? "Stop listening" : "Speak your order"} className={`grid size-14 place-items-center rounded-2xl text-ink transition-colors ${voice.listening ? "listening bg-accent text-white" : "bg-haldi hover:bg-ink hover:text-white"}`}>
-                <svg viewBox="0 0 24 24" className="size-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><rect x="9" y="2.5" width="6" height="12" rx="3" fill="currentColor" /><path d="M5 11.5a7 7 0 0 0 14 0M12 18.5V22M8.5 22h7" /></svg>
-              </button>
-            </div>
-          )}
+        <form onSubmit={(e) => { e.preventDefault(); send(draft); }} className="mx-auto flex max-w-3xl items-end gap-2 rounded-[1.4rem] bg-paper p-2 shadow-lift ring-1 ring-line focus-within:ring-2 focus-within:ring-accent">
           <textarea ref={input} value={draft} rows={1} maxLength={1000} aria-label="Message Genie" placeholder={voice.listening ? "Listening…" : voice.supported ? "Type or speak" : "English, हिंदी, తెలుగు"}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(draft); } }}
-            className="field field-sizing-content max-h-40 min-h-14 resize-none rounded-2xl border-2 border-ink/25 py-3.5 text-lg focus:border-ink" />
-          <button disabled={busy || !draft.trim()} className="btn btn-main h-14 rounded-2xl px-6 text-lg">Send</button>
+            className="field-sizing-content max-h-40 min-h-13 min-w-0 flex-1 resize-none px-4 py-3 text-lg outline-none placeholder:text-muted" />
+          {/* One button: it listens while the box is empty, and sends once there is text. */}
+          {voice.supported && (voice.listening || !draft.trim()) ? (
+            <button type="button" onClick={() => (voice.listening ? voice.stop() : voice.listen(language))} disabled={busy} aria-pressed={voice.listening}
+              aria-label={voice.listening ? "Stop listening" : "Speak your order"} className={`btn btn-main size-13 shrink-0 p-0 ${voice.listening ? "listening" : ""}`}><MicIcon /></button>
+          ) : <button aria-label="Send" disabled={busy || !draft.trim()} className="btn btn-main size-13 shrink-0 p-0"><SendIcon /></button>}
         </form>
         {voice.supported && (
-          <div className="mx-auto mt-2 flex max-w-3xl flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+          <div className="mx-auto mt-2.5 flex max-w-3xl flex-wrap px-4 items-center gap-x-4 gap-y-1 text-sm">
             <span role="group" aria-label="Voice language" className="flex gap-4 whitespace-nowrap">
               {([["en-IN", "English, Hinglish"], ["hi-IN", "हिंदी"], ["te-IN", "తెలుగు"]] as const).map(([code, label]) => (
-                <button key={code} type="button" aria-pressed={language === code} onClick={() => setLanguage(code)} className={language === code ? "font-semibold underline decoration-2 underline-offset-4" : "text-muted hover:text-ink"}>{label}</button>
+                <button key={code} type="button" aria-pressed={language === code} onClick={() => setLanguage(code)} className={language === code ? "font-bold underline decoration-accent decoration-2 underline-offset-4" : "text-muted hover:text-ink"}>{label}</button>
               ))}
             </span>
             {voice.problem && <span role="alert" className="font-semibold text-chilli">{voice.problem}</span>}

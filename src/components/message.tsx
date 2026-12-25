@@ -3,11 +3,11 @@
 import type { GenieData, GenieMessage } from "@/lib/genie/gate";
 import { rupees } from "./api";
 import { Choices, hasPictures } from "./choices";
-import { DishArt, tintOf } from "./dish-art";
+import { DishCard, DishPhotos } from "./dish-photo";
 import { ShareLink } from "./group";
 import { flyToPlate } from "./moments";
 import { allergenLabel, DIET_LABEL } from "./profile-fields";
-import { VegMark } from "./side-panel";
+import { VegMark } from "./icons";
 import { KeptAway, Steps } from "./steps";
 import type { Diet } from "@/lib/validation";
 
@@ -32,10 +32,11 @@ export type MessageActions = {
 /** `live` = this is the last message and Genie is waiting for the user, so its buttons work. */
 export function Message({ message, live, actions }: { message: GenieMessage; live: boolean; actions: MessageActions }) {
   if (message.role === "user") {
-    return <p className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-sm bg-wine px-4 py-2.5 text-lg text-white whitespace-pre-wrap">{message.parts.map((p) => (p.type === "text" ? p.text : "")).join("")}</p>;
+    return <p className="ml-auto w-fit max-w-[85%] rounded-3xl rounded-br-md bg-accent px-5 py-3 text-[1.17rem] font-bold text-white whitespace-pre-wrap">{message.parts.map((p) => (p.type === "text" ? p.text : "")).join("")}</p>;
   }
   const { metadata: m } = message;
   const tools = message.parts.filter((p) => p.type === "dynamic-tool").filter((p) => p.toolName !== "ask_user");
+  const bill = lastOutput(message, "preview_order");
   const groupLink: string | undefined = lastOutput(message, "group_order")?.link;
   const asked = message.parts.findLast((p) => p.type === "data-asked")?.data;
   return (
@@ -46,15 +47,15 @@ export function Message({ message, live, actions }: { message: GenieMessage; liv
         // The drawn bill replaces the plain-text bill that the server writes for API users.
         const next = message.parts[i + 1];
         if (part.type === "text" && next?.type === "data-confirm" && next.data.stage === "order") {
-          const bill = lastOutput(message, "preview_order");
-          if (bill) return <Bill key={i} bill={bill} />;
+          if (bill) return <Bill key={i} bill={bill}>{live && <Confirm confirm={next.data} actions={actions} />}</Bill>;
         }
-        if (part.type === "text" && lastOutput(message, "place_order")) return <p key={i} className="rise font-display text-3xl leading-tight font-bold text-balance">{part.text}</p>;
+        if (part.type === "data-confirm" && part.data.stage === "order" && bill) return null; // its buttons are on the bill
+        if (part.type === "text" && lastOutput(message, "place_order")) return <p key={i} className="rise title text-3xl leading-tight">{part.text}</p>;
         // A question is the one thing to read here, so it is as big as the page's headings.
-        if (part.type === "text" && next?.type === "data-asked") return <p key={i} className="rise font-display text-3xl leading-[1.08] font-bold text-balance sm:text-4xl">{withoutStars(part.text)}</p>;
+        if (part.type === "text" && next?.type === "data-asked") return <p key={i} className="rise title text-2xl leading-tight sm:text-3xl">{withoutStars(part.text)}</p>;
         return <PartView key={i} part={part} live={live} actions={actions} />;
       })}
-      {groupLink && <div className="max-w-md rounded-2xl border border-line bg-card p-4"><ShareLink code={groupLink.split("/g/")[1]} /></div>}
+      {groupLink && <div className="max-w-md rounded-3xl bg-paper p-5 shadow-lift"><ShareLink code={groupLink.split("/g/")[1]} /></div>}
       {live && !hasPictures(asked?.options) && <OtherDishes message={message} actions={actions} />}
       {m?.latency_ms !== undefined && (
         <p className="text-sm text-muted">
@@ -68,24 +69,27 @@ export function Message({ message, live, actions }: { message: GenieMessage; liv
 function PartView({ part, live, actions }: { part: Part; live: boolean; actions: MessageActions }) {
   switch (part.type) {
     case "text":
-      return part.text.trim() ? <p className="text-xl leading-snug whitespace-pre-wrap">{withoutStars(part.text)}</p> : null;
+      return part.text.trim() ? <p className="text-xl leading-snug font-semibold whitespace-pre-wrap">{withoutStars(part.text)}</p> : null;
     case "data-noted":
       return <Noted noted={part.data} actions={actions} />;
     case "data-asked":
       return live && part.data.options?.length ? <Choices options={part.data.options} onChoose={actions.send} /> : null;
     case "data-confirm":
-      if (!live) return null;
-      return (
-        <div className="flex flex-wrap gap-2 pt-1">
-          <button onClick={() => actions.send("yes")} className="btn btn-main px-3.5 py-3.5 sm:px-6 sm:text-lg">
-            {part.data.stage === "high_value" ? `Yes, pay ${rupees(part.data.total)}` : "Yes, place this order"}
-          </button>
-          <button onClick={actions.edit} className="btn btn-quiet px-2.5 py-3.5 sm:px-4 sm:text-lg">Change something</button>
-        </div>
-      );
+      return live ? <Confirm confirm={part.data} actions={actions} /> : null;
     default:
       return null;
   }
+}
+
+function Confirm({ confirm, actions }: { confirm: GenieData["confirm"]; actions: MessageActions }) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      <button onClick={() => actions.send("yes")} className="btn btn-main flex-1 whitespace-nowrap">
+        {confirm.stage === "high_value" ? `Yes, pay ${rupees(confirm.total)}` : "Yes, place this order"}
+      </button>
+      <button onClick={actions.edit} className="btn btn-quiet max-sm:flex-1">Change</button>
+    </div>
+  );
 }
 
 function Noted({ noted, actions }: { noted: GenieData["noted"]; actions: MessageActions }) {
@@ -94,10 +98,10 @@ function Noted({ noted, actions }: { noted: GenieData["noted"]; actions: Message
     noted.diet ? `only ${DIET_LABEL[noted.diet as Diet].toLowerCase()} food` : "",
   ].filter(Boolean).join(", ");
   return (
-    <p className="w-fit rounded-lg border border-line bg-card px-3 py-2 text-sm">
+    <p className="w-fit rounded-xl bg-tint px-4 py-2.5 text-sm">
       <strong className="font-semibold">For this chat: {what}.</strong>{" "}
       {actions.isSaved(noted) ? "Saved to your profile." : (
-        <button onClick={() => actions.saveNoted(noted)} className="font-semibold text-accent underline underline-offset-2">Always do this</button>
+        <button onClick={() => actions.saveNoted(noted)} className="font-bold underline underline-offset-2">Always do this</button>
       )}
     </p>
   );
@@ -110,32 +114,30 @@ function lastOutput(message: GenieMessage, tool: string): any {
   return part && (part as Extract<ToolPart, { state: "output-available" }>).output;
 }
 
-export function Bill({ bill }: { bill: any }) {
+/** `children` = the buttons, while the bill waits for a yes. */
+export function Bill({ bill, children }: { bill: any; children?: React.ReactNode }) {
   return (
-    <div className="slip rise max-w-lg">
-      <section aria-label="Your bill" className="bill bg-card px-5 pt-5 text-ink">
+    <section aria-label="Your bill" className="rise grid max-w-2xl overflow-hidden rounded-3xl bg-paper shadow-lift sm:grid-cols-[2fr_3fr]">
+      <DishPhotos names={bill.items.map((i: any) => i.name)} className="h-44 sm:h-full sm:min-h-60" />
+      <div className="flex flex-col gap-4 p-5 sm:p-6">
         <div className="flex items-baseline justify-between gap-4">
-          <h2 className="font-display text-2xl font-bold">{bill.restaurant.name}</h2>
-          <p className="shrink-0 font-semibold">{bill.eta_minutes} min</p>
+          <h2 className="title text-xl">{bill.restaurant.name}</h2>
+          <p className="shrink-0 font-bold">{bill.eta_minutes} min</p>
         </div>
-        <p className="text-sm text-muted">To {bill.address}</p>
-        <ul className="mt-3 space-y-1">
+        <ul className="space-y-1.5">
           {bill.items.map((i: any) => (
-            <li key={i.dish_id} className="flex items-center gap-3">
-              <DishArt name={i.name} className="size-14 shrink-0" />
-              <span className="min-w-0 flex-1 leading-snug font-medium">{i.quantity} × {i.name}</span>
-              <span className="tabular-nums">{rupees(i.line_total)}</span>
-            </li>
+            <li key={i.dish_id} className="flex justify-between gap-3"><span>{i.quantity} × {i.name}</span><span className="tabular-nums">{rupees(i.line_total)}</span></li>
           ))}
         </ul>
-        <p className="mt-3 flex items-baseline justify-between border-t border-dashed border-ink/40 pt-3">
-          <span className="font-semibold">Total, delivery free</span>
-          <strong className="font-display text-3xl tabular-nums">{rupees(bill.total)}</strong>
-        </p>
-        {bill.over_stated_limit ? <p className="mt-1 text-sm font-semibold text-chilli">Above the {rupees(bill.over_stated_limit)} you mentioned</p>
-          : bill.over_budget && <p className="mt-1 text-sm font-semibold text-chilli">Over your usual {rupees(bill.budget)} budget</p>}
-      </section>
-    </div>
+        <div className="mt-auto border-t border-dashed border-muted/50 pt-3">
+          <p className="flex items-baseline justify-between"><span className="font-bold">Total</span><strong className="title text-3xl tabular-nums">{rupees(bill.total)}</strong></p>
+          <p className="text-sm text-muted">Free delivery to {bill.address}</p>
+          {bill.over_stated_limit ? <p className="mt-1 text-sm font-semibold text-chilli">Above the {rupees(bill.over_stated_limit)} you mentioned</p>
+            : bill.over_budget && <p className="mt-1 text-sm font-semibold text-chilli">Over your usual {rupees(bill.budget)} budget</p>}
+        </div>
+        {children}
+      </div>
+    </section>
   );
 }
 
@@ -147,21 +149,23 @@ function OtherDishes({ message, actions }: { message: GenieMessage; actions: Mes
   // After a dosa, show other dosas first: dishes that share a word with what is on the bill.
   const words = billed.flatMap((i) => i.name.replace(/\(.*/, "").toLowerCase().match(/\p{L}{4,}/gu) ?? []);
   const alike = (d: any) => words.filter((w) => d.name.toLowerCase().includes(w)).length;
-  // One dish per restaurant first, so the row isn't four sizes of the same thing.
+  // Each dish once: "Large", "Regular" and "Combo" have the same photo, and the first one is the best match.
+  const seen = new Set<string>();
   const dishes = [0, 1].flatMap((n) => (found?.restaurants ?? []).flatMap((r: any) => (r.top_dishes[n] ? [{ ...r.top_dishes[n], restaurant: r.name }] : [])))
-    .filter((d: any) => !picked.has(d.id)).sort((a: any, b: any) => alike(b) - alike(a)).slice(0, 8);
+    .filter((d: any) => !picked.has(d.id)).sort((a: any, b: any) => alike(b) - alike(a))
+    .filter((d: any) => { const dish = d.name.replace(/ \(.*/, ""); return !seen.has(dish) && seen.add(dish); }).slice(0, 8);
   if (!dishes.length || !actions.canSwap) return null;
   return (
     <section aria-label="Other dishes" className="pt-3">
-      <h2 className="mb-2 font-semibold">{picked.size ? "Or one of these instead" : "On the menu"}</h2>
-      <ul className="-mx-4 flex snap-x scroll-px-4 gap-2.5 sm:scroll-px-0 overflow-x-auto px-4 pb-3 sm:mx-0 sm:px-0">
+      <h2 className="mb-3 text-lg font-bold">{picked.size ? "Or one of these instead" : "On the menu"}</h2>
+      <ul className="-mx-4 flex snap-x scroll-px-4 gap-4 overflow-x-auto px-4 pb-3 sm:mx-0 sm:scroll-px-0 sm:px-0">
         {dishes.map((d: any, i: number) => (
-          <li key={d.id} className="rise w-40 shrink-0 snap-start" style={{ animationDelay: `${i * 45}ms` }}>
-            <button onClick={(e) => { flyToPlate(e.currentTarget.querySelector("svg")); actions.choose(d.id); }} style={tintOf(d.name)} className="tile group flex h-full w-full flex-col p-3 text-left">
-              <DishArt name={d.name} className="mx-auto w-28 transition-transform duration-300 group-hover:rotate-12" />
-              <span className="mt-2 flex gap-1.5 leading-tight font-semibold"><VegMark type={d.veg_type} />{d.name}</span>
-              <span className="mt-1 text-sm text-ink/75">{d.restaurant}</span>
-              <span className="mt-auto flex justify-between pt-2 text-sm font-semibold tabular-nums"><span>{rupees(d.price)}</span><span>{d.eta_minutes} min</span></span>
+          <li key={d.id} className="rise w-44 shrink-0 snap-start" style={{ animationDelay: `${i * 45}ms` }}>
+            <button onClick={(e) => { flyToPlate(e.currentTarget.querySelector("img")); actions.choose(d.id); }} className="pick w-full">
+              <DishCard name={d.name}>
+                <span className="mt-0.5 flex gap-1.5 text-sm text-muted"><VegMark type={d.veg_type} />{d.restaurant}</span>
+                <span className="mt-0.5 block text-sm font-semibold tabular-nums">{rupees(d.price)}, {d.eta_minutes} min</span>
+              </DishCard>
             </button>
           </li>
         ))}

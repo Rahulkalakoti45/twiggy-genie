@@ -353,3 +353,8 @@ the quality is the browser's. Genie reads only the total and the question aloud,
 3. The chat didn't scroll to the bill. It now follows the end of the list whenever the list grows, unless the user scrolled up.
 
 The safety rule never failed: nothing was ordered without a clear yes. But a rule that only says no isn't enough, the way to a yes has to be clear too.
+
+**Fourth look: the drawings were the problem, not the colours.** I rejected four designs before we saw it: each one changed the palette and kept cartoon
+food. So we stopped guessing, made three mock-ups with real photos, and I picked one: white, bright orange, big photos. Every dish on the menu now has
+its own photo (`data/PHOTOS.md`), checked by eye so that no vegetarian dish shows meat, and a test makes sure none is missing. The cost: about 6 MB
+of pictures in the repo, loaded only when they are needed, and photos that show the kind of dish and not the made-up restaurant's own plate.

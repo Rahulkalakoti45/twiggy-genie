@@ -129,7 +129,8 @@ npm run chat -- '{"diet":"veg","allergens":[],"city":"Pune","budget":400}' "orde
 ## Project structure
 
 ```
-data/              the dataset, unchanged
+data/              the dataset, unchanged, and the sources of the dish photos
+public/dishes/     one photo per dish, in two sizes
 db/schema.sql      all tables
 src/lib/commerce/  the business rules: catalogue, search, cart, orders, past orders, group orders, guardrails, ETA, order simulator
 src/lib/mcp/       the MCP server: 14 thin tools over src/lib/commerce
@@ -305,3 +306,4 @@ $0.30/$2.50, Gemini 3.1 Flash-Lite $0.25/$1.50, GPT-OSS 120B on Groq $0.15/$0.60
 | 25 Dec | Claude Code | New look (brass thali on wine red) and a second review of the day's code | Rejected the light grey look as not good enough |
 | 25 Dec | Claude Code | Fuzz test, live attack page, voice, rules in Hindi script | The fuzz test found two crashes (null characters, a broken cookie); both fixed |
 | 25 Dec | Claude Code | Telugu, and fixes from a real voice test in Safari | I tested by speaking Telugu: my yes was not understood and Genie asked for one without a button |
+| 25 Dec | Claude Code | New design with a real photo for each of the 46 dishes | Rejected the drawn food; chose this one from three mock-ups |

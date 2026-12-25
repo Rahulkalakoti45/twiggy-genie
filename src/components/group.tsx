@@ -28,10 +28,10 @@ export function ShareLink({ code }: { code: string }) {
   }
   return (
     <div className="space-y-2">
-      <p className="rounded-lg border border-line px-3 py-2 font-mono text-sm break-all select-all">{link.replace(/^https?:\/\//, "")}</p>
+      <p className="rounded-xl bg-soft px-3.5 py-2.5 font-mono text-sm break-all select-all">{link.replace(/^https?:\/\//, "")}</p>
       <div className="flex flex-wrap gap-2">
-        <a href={`https://wa.me/?text=${encodeURIComponent(invite)}`} target="_blank" rel="noreferrer" className="btn btn-main px-3.5 py-2">Send on WhatsApp</a>
-        <button onClick={copy} className="btn btn-quiet px-3.5 py-2">Copy link</button>
+        <a href={`https://wa.me/?text=${encodeURIComponent(invite)}`} target="_blank" rel="noreferrer" className="btn btn-main px-4 py-2.5">Send on WhatsApp</a>
+        <button onClick={copy} className="btn btn-quiet px-4 py-2.5">Copy link</button>
       </div>
       <p role="status" className="text-sm font-medium empty:hidden">{copied}</p>
     </div>
@@ -60,10 +60,10 @@ export function GroupPanel({ group, onStart, onClosed }: { group: GroupView | nu
   const [error, setError] = useState("");
   if (!group) {
     return (
-      <section aria-label="Group order" className="rounded-2xl bg-haldi p-5">
-        <h2 className="font-display text-xl font-bold">Eating with friends?</h2>
+      <section aria-label="Group order" className="rounded-3xl bg-tint p-6">
+        <h2 className="title text-xl">Eating with friends?</h2>
         <p className="mt-1">Send them a link. They say what they can’t eat and pick their own dish.</p>
-        <button onClick={onStart} className="btn mt-4 bg-ink text-white hover:bg-wine">Start a group order</button>
+        <button onClick={onStart} className="btn mt-4 bg-paper hover:bg-ink hover:text-white">Start a group order</button>
       </section>
     );
   }
@@ -77,9 +77,9 @@ export function GroupPanel({ group, onStart, onClosed }: { group: GroupView | nu
   }
   const open = group.status === "open";
   return (
-    <section aria-label="Group order" className="space-y-4 rounded-2xl bg-card p-5">
+    <section aria-label="Group order" className="space-y-4 rounded-3xl bg-paper p-6 shadow-lift">
       <div>
-        <h2 className="font-display text-xl font-bold">{open ? "Ordering together" : "Who had what"}</h2>
+        <h2 className="title text-xl">{open ? "Ordering together" : "Who had what"}</h2>
         {open && <p className="mt-1">{group.people.length > 1 ? <>Genie now only picks food that suits {allOfYou(group.people.length)}: <strong className="font-semibold">{eatsLabel(group.needs)}</strong>.</> : "Nobody has joined yet. Send the link."}</p>}
       </div>
       {open && <ShareLink code={group.code} />}
@@ -97,7 +97,7 @@ export function GroupPanel({ group, onStart, onClosed }: { group: GroupView | nu
 export function Unsafe({ group }: { group: GroupView }) {
   if (!group.unsafe.length) return null;
   return (
-    <p role="alert" className="rounded-lg border border-chilli px-3 py-2 text-sm font-medium text-chilli">
+    <p role="alert" className="rounded-xl bg-tint px-4 py-2.5 text-sm font-semibold text-chilli">
       Not safe for everyone, so it can’t be ordered: {group.unsafe.join("; ")}.
     </p>
   );

@@ -27,7 +27,7 @@ export function AllergyField({ value }: { value?: string[] }) {
       <legend className="mb-1.5 text-sm font-medium">Allergies (never shown, never ordered)</legend>
       <div className="flex flex-wrap gap-2">
         {ALLERGENS.map((a) => (
-          <label key={a} className="cursor-pointer rounded-full border border-line bg-card px-3 py-1.5 text-sm has-checked:border-chilli has-checked:bg-chilli has-checked:text-white has-focus-visible:outline-2">
+          <label key={a} className="cursor-pointer rounded-full bg-soft px-3.5 py-2 text-sm font-semibold hover:bg-line has-checked:bg-chilli has-checked:text-white has-focus-visible:outline-2">
             <input type="checkbox" name="allergens" value={a} defaultChecked={value?.includes(a)} className="sr-only" />
             {allergenLabel(a)}
           </label>

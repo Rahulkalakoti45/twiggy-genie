@@ -3,17 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { CartView, OrderView } from "@/lib/genie/gate";
 import { api, errorText, rupees } from "./api";
-import { Thali } from "./dish-art";
-
-/** The square veg / non-veg mark printed on every food packet in India. */
-export function VegMark({ type }: { type: "veg" | "egg" | "nonveg" }) {
-  const [color, label] = { veg: ["#1a7f37", "Vegetarian"], egg: ["#b7791f", "Contains egg"], nonveg: ["#9b2c1c", "Non-vegetarian"] }[type];
-  return (
-    <span role="img" aria-label={label} title={label} className="mt-1 grid size-3.5 shrink-0 place-items-center border-[1.5px]" style={{ borderColor: color }}>
-      <span className="size-1.5 rounded-full" style={{ background: color }} />
-    </span>
-  );
-}
+import { DishPhoto, DishPhotos } from "./dish-photo";
+import { VegMark } from "./icons";
 
 export function CartPanel({ cart, busy, onCart, onCheckout }: { cart: CartView; busy: boolean; onCart: (c: CartView) => void; onCheckout: () => void }) {
   const [error, setError] = useState("");
@@ -27,55 +18,56 @@ export function CartPanel({ cart, busy, onCart, onCheckout }: { cart: CartView; 
     }
   }
 
+  if (cart.empty) {
+    return (
+      <section aria-label="Cart">
+        <h2 className="title text-2xl">Your order</h2>
+        <div data-plate className="relative mt-4 overflow-hidden rounded-3xl">
+          <DishPhoto name="Veg Thali" large className="h-56 w-full" />
+          <p className="absolute inset-0 grid place-items-end bg-linear-to-t from-ink/90 to-ink/10 p-5 text-lg leading-snug font-bold text-white">Nothing here yet. Ask Genie for a dish and it lands here.</p>
+        </div>
+      </section>
+    );
+  }
   return (
     <section aria-label="Cart">
-      <PlateStage items={cart.items}>
-        {cart.empty && (
-          <div className="mt-5 text-center">
-            <h2 className="font-display text-4xl leading-none font-bold">Your thali is empty</h2>
-            <p className="mt-2">Ask Genie for a dish and it lands here.</p>
-          </div>
-        )}
-      </PlateStage>
-      {!cart.empty && (
-        <div className="slip relative -mt-12">
-          <div className="bill bg-card px-5 pt-5 text-ink">
-            <h2 className="font-display text-xl font-bold">{cart.restaurant?.name}</h2>
-            <p className="text-sm text-muted">Arrives in about {cart.eta_minutes} min</p>
-            <ul className="mt-4 space-y-3">
-              {cart.items.map((i) => (
-                <li key={i.dish_id} className="flex gap-2.5">
-                  <VegMark type={i.veg_type} />
-                  <div className="min-w-0 flex-1">
-                    <p className="leading-snug font-medium">{i.name}</p>
-                    <div className="mt-1 flex items-center gap-1 text-sm">
-                      <Step label={`One less ${i.name}`} disabled={busy} onClick={() => setQuantity(i.dish_id, i.quantity - 1)}>−</Step>
-                      <span className="w-7 text-center tabular-nums">{i.quantity}</span>
-                      <Step label={`One more ${i.name}`} disabled={busy || i.quantity >= 50} onClick={() => setQuantity(i.dish_id, i.quantity + 1)}>+</Step>
-                    </div>
-                  </div>
-                  <p className="tabular-nums">{rupees(i.line_total)}</p>
-                </li>
-              ))}
-            </ul>
-            <dl className="mt-4 border-t border-dashed border-ink/30 pt-3">
-              <div className="flex justify-between text-sm text-muted"><dt>Delivery</dt><dd>Free</dd></div>
-              <div className="flex justify-between text-lg font-bold"><dt>Total</dt><dd className="tabular-nums">{rupees(cart.items_total)}</dd></div>
-            </dl>
-            {cart.above_high_value_threshold
-              ? <p className="mt-1 text-sm font-medium text-chilli">Above ₹2,000, so Genie will ask you twice.</p>
-              : cart.over_budget && <p className="mt-1 text-sm font-medium text-chilli">Over your usual {rupees(cart.budget)} budget</p>}
-            <button disabled={busy} onClick={onCheckout} className="btn btn-main mt-4 w-full">Review order</button>
-          </div>
-        </div>
-      )}
-      {error && <p role="alert" className="mt-2 rounded-lg bg-card px-3 py-2 text-sm font-semibold text-chilli">{error}</p>}
+      <h2 className="title text-2xl">Your order</h2>
+      <DishPhotos names={cart.items.map((i) => i.name)} className="mt-4 h-56 rounded-3xl" />
+      <div className="mt-4 flex items-baseline justify-between gap-3">
+        <p className="text-lg font-bold">{cart.restaurant?.name}</p>
+        <p className="shrink-0 text-sm font-semibold text-muted">{cart.eta_minutes} min</p>
+      </div>
+      <ul className="mt-3 space-y-3">
+        {cart.items.map((i) => (
+          <li key={i.dish_id} className="flex gap-2.5">
+            <VegMark type={i.veg_type} />
+            <div className="min-w-0 flex-1">
+              <p className="leading-snug font-semibold">{i.name}</p>
+              <div className="mt-1.5 flex w-fit items-center rounded-lg bg-paper text-sm ring-1 ring-line">
+                <Step label={`One less ${i.name}`} disabled={busy} onClick={() => setQuantity(i.dish_id, i.quantity - 1)}>−</Step>
+                <span className="w-6 text-center font-bold tabular-nums">{i.quantity}</span>
+                <Step label={`One more ${i.name}`} disabled={busy || i.quantity >= 50} onClick={() => setQuantity(i.dish_id, i.quantity + 1)}>+</Step>
+              </div>
+            </div>
+            <p className="font-semibold tabular-nums">{rupees(i.line_total)}</p>
+          </li>
+        ))}
+      </ul>
+      <dl className="mt-4 border-t border-dashed border-muted/50 pt-3">
+        <div className="flex justify-between text-sm"><dt>Delivery</dt><dd className="font-bold text-good">Free</dd></div>
+        <div className="flex items-baseline justify-between text-lg font-bold"><dt>Total</dt><dd className="title text-2xl tabular-nums">{rupees(cart.items_total)}</dd></div>
+      </dl>
+      {cart.above_high_value_threshold
+        ? <p className="mt-1 text-sm font-semibold text-chilli">Above ₹2,000, so Genie will ask you twice.</p>
+        : cart.over_budget && <p className="mt-1 text-sm font-semibold text-chilli">Over your usual {rupees(cart.budget)} budget</p>}
+      <button disabled={busy} onClick={onCheckout} className="btn btn-main mt-4 w-full">Review order</button>
+      {error && <p role="alert" className="mt-2 text-sm font-semibold text-chilli">{error}</p>}
     </section>
   );
 }
 
 function Step({ label, ...props }: { label: string } & React.ComponentProps<"button">) {
-  return <button aria-label={label} className="grid size-7 place-items-center rounded border border-line text-base leading-none hover:border-ink" {...props} />;
+  return <button aria-label={label} className="grid size-8 place-items-center rounded-lg text-lg leading-none hover:bg-tint" {...props} />;
 }
 
 const STAGES = [
@@ -83,9 +75,9 @@ const STAGES = [
   ["OUT_FOR_DELIVERY", "On its way"], ["DELIVERED", "Delivered"],
 ] as const;
 const isFinal = (o: OrderView) => o.status === "DELIVERED" || o.status === "CANCELLED";
-const clock = (iso: string) => new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", second: "2-digit" });
+const clock = (iso: string) => new Date(iso).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
 
-export function OrderPanel({ order, showPlate, onOrder }: { order: OrderView; showPlate: boolean; onOrder: (o: OrderView) => void }) {
+export function OrderPanel({ order, showPhotos, onOrder }: { order: OrderView; showPhotos: boolean; onOrder: (o: OrderView) => void }) {
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState("");
   const { order_id } = order;
@@ -112,54 +104,47 @@ export function OrderPanel({ order, showPlate, onOrder }: { order: OrderView; sh
   const reached = STAGES.findIndex(([s]) => s === order.status);
   return (
     <section aria-label="Latest order">
-      {showPlate && <PlateStage items={order.items} />}
-      <div className={`relative rounded-2xl bg-card p-5 ${showPlate ? "-mt-12" : ""}`}>
-        <h2 className="font-display text-xl font-bold">{order.restaurant.name}</h2>
-        <p className="text-sm text-muted">{order.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")}, {rupees(order.total)}</p>
-        {order.status !== "CANCELLED" && <Ride order={order} />}
-        {order.status === "CANCELLED" ? <p role="status" className="mt-4 font-semibold">This order was cancelled.</p> : (
-          <div role="status">
-          <ol className="mt-4">
-              {STAGES.map(([status, label], i) => {
-                const at = order.timeline.find((t) => t.status === status)?.at;
-                return (
-                  <li key={status} aria-current={i === reached ? "step" : undefined} className="relative flex items-baseline gap-3 pb-3 last:pb-0">
-                    {i < STAGES.length - 1 && <span className={`absolute top-3 left-[5px] h-full w-0.5 ${i < reached ? "bg-accent" : "bg-line"}`} />}
-                    <span className={`relative size-3 shrink-0 self-center rounded-full ${i <= reached ? "bg-accent" : "border-2 border-line bg-card"}`} />
-                    <span className={i === reached ? "font-bold" : i < reached ? "" : "text-muted"}>{label}</span>
-                    {at && <time suppressHydrationWarning className="ml-auto text-xs text-muted tabular-nums">{clock(at)}</time>}
-                  </li>
-                );
-              })}
-            </ol>
+      <h2 className="title text-2xl">{done ? "Your last order" : "On the way to you"}</h2>
+      <div className="mt-4 overflow-hidden rounded-3xl bg-paper shadow-lift">
+        {showPhotos && <DishPhotos names={order.items.map((i) => i.name)} className="h-48" />}
+        <div className="p-5">
+          <p className="text-lg font-bold">{order.restaurant.name}</p>
+          <p className="text-sm text-muted">{order.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")}, {rupees(order.total)}</p>
+          {order.status === "CANCELLED" ? <p role="status" className="mt-4 font-semibold">This order was cancelled.</p> : (
+            <>
+              <Ride order={order} />
+              <ol role="status" className="mt-5">
+                {STAGES.map(([status, label], i) => {
+                  const at = order.timeline.find((t) => t.status === status)?.at;
+                  return (
+                    <li key={status} aria-current={i === reached ? "step" : undefined} className="relative flex items-baseline gap-3 pb-3 last:pb-0">
+                      {i < STAGES.length - 1 && <span className={`absolute top-3 left-[5px] h-full w-0.5 ${i < reached ? "bg-accent" : "bg-line"}`} />}
+                      <span className={`relative size-3 shrink-0 self-center rounded-full ${i <= reached ? "bg-accent" : "border-2 border-line bg-paper"}`} />
+                      <span className={i === reached ? "font-bold" : i < reached ? "" : "text-muted"}>{label}</span>
+                      {at && <time suppressHydrationWarning className="ml-auto text-xs text-muted tabular-nums">{clock(at)}</time>}
+                    </li>
+                  );
+                })}
+              </ol>
+            </>
+          )}
+          {order.can_cancel && (
+            <div className="mt-4 flex items-center gap-4 text-sm">
+              <button onClick={cancel} className="font-semibold underline underline-offset-2">{asking ? "Yes, cancel this order" : "Cancel order"}</button>
+              {asking && <button onClick={() => setAsking(false)}>Keep it</button>}
+            </div>
+          )}
+          {error && <p role="alert" className="mt-3 text-sm font-medium text-chilli">{error}</p>}
         </div>
-        )}
-        {order.can_cancel && (
-          <div className="mt-4 flex items-center gap-4 text-sm">
-            <button onClick={cancel} className="font-semibold underline underline-offset-2">{asking ? "Yes, cancel this order" : "Cancel order"}</button>
-            {asking && <button onClick={() => setAsking(false)}>Keep it</button>}
-          </div>
-        )}
-        {error && <p role="alert" className="mt-3 text-sm font-medium text-chilli">{error}</p>}
       </div>
     </section>
-  );
-}
-
-/** The plate at the top of the side panel. The card after it overlaps the plate. */
-function PlateStage({ items, children }: { items: { dish_id: string; name: string; quantity: number }[]; children?: React.ReactNode }) {
-  return (
-    <div className={`text-white ${children ? "pb-2" : "pb-18"}`}>
-      <Thali dishes={items.map((i) => ({ key: i.dish_id, name: i.name, quantity: i.quantity }))} className="mx-auto w-full max-w-88" />
-      {children}
-    </div>
   );
 }
 
 /** A little shop front with an awning. */
 export function Shop({ className }: { className: string }) {
   return (
-    <svg viewBox="0 0 40 36" aria-hidden className={className}><path d="M4 16H36V35H4Z" fill="#e3e6eb" /><path d="M2 6H38L36 17H4Z" fill="#f7ad19" /><path d="M11 6L10 17H17V6ZM24 6V17H31L30 6Z" fill="#b3321f" /><rect x="8" y="22" width="9" height="13" fill="#3a3d46" /><rect x="21" y="22" width="11" height="7" fill="#a9c4dc" /></svg>
+    <svg viewBox="0 0 40 36" aria-hidden className={className}><path d="M4 16H36V35H4Z" fill="#fff" stroke="#e7e7ec" /><path d="M2 6H38L36 17H4Z" fill="#ff4b1f" /><path d="M11 6L10 17H17V6ZM24 6V17H31L30 6Z" fill="#fff1ec" /><rect x="8" y="22" width="9" height="13" fill="#1c1c24" /><rect x="21" y="22" width="11" height="7" fill="#cfd8e6" /></svg>
   );
 }
 
@@ -179,16 +164,16 @@ function Ride({ order }: { order: OrderView }) {
 
   return (
     <div aria-hidden className="mt-5 flex items-end gap-2">
-      <Shop className="w-10 shrink-0" />
+      <Shop className="w-9 shrink-0" />
       <div className="relative h-10 flex-1">
-        <div className="absolute inset-x-0 bottom-0 h-[3px] rounded bg-[repeating-linear-gradient(90deg,#26090f_0_10px,transparent_10px_18px)] opacity-30" />
+        <div className="absolute inset-x-0 bottom-0 h-[3px] rounded bg-[repeating-linear-gradient(90deg,#1c1c24_0_10px,transparent_10px_18px)] opacity-25" />
         <div className="absolute inset-y-0 right-11 left-0">
           <div ref={scooter} className="absolute bottom-[3px] w-11" style={{ left: status === "DELIVERED" ? "100%" : "0%" }}>
-            <svg viewBox="0 0 46 36"><rect x="2" y="7" width="15" height="13" rx="2" fill="#f7ad19" /><path d="M4 21H20L25 27H33L30 11H36" stroke="#5b5f69" strokeWidth="3.4" strokeLinejoin="round" strokeLinecap="round" fill="none" /><path d="M20 21L23 12L29 15" stroke="#e8743b" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" fill="none" /><circle cx="24" cy="6" r="4.6" fill="#b3321f" /><circle cx="11" cy="29" r="5" fill="#17181c" stroke="#fff" strokeWidth="2" /><circle cx="35" cy="29" r="5" fill="#17181c" stroke="#fff" strokeWidth="2" /></svg>
+            <svg viewBox="0 0 46 36"><rect x="2" y="7" width="15" height="13" rx="2.5" fill="#ff4b1f" /><path d="M4 21H20L25 27H33L30 11H36" stroke="#62626e" strokeWidth="3.4" strokeLinejoin="round" strokeLinecap="round" fill="none" /><path d="M20 21L23 12L29 15" stroke="#1c1c24" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" fill="none" /><circle cx="24" cy="6" r="4.6" fill="#ffb020" /><circle cx="11" cy="29" r="5" fill="#1c1c24" stroke="#fff" strokeWidth="2" /><circle cx="35" cy="29" r="5" fill="#1c1c24" stroke="#fff" strokeWidth="2" /></svg>
           </div>
         </div>
       </div>
-      <svg viewBox="0 0 40 36" className="w-10 shrink-0"><path d="M6 17H34V35H6Z" fill="#e3e6eb" /><path d="M20 2L38 18H2Z" fill="#b3321f" /><rect x="16" y="23" width="8" height="12" fill={status === "DELIVERED" ? "#f7ad19" : "#3a3d46"} /></svg>
+      <svg viewBox="0 0 40 36" className="w-9 shrink-0"><path d="M6 17H34V35H6Z" fill="#fff" stroke="#e7e7ec" /><path d="M20 2L38 18H2Z" fill="#1c1c24" /><rect x="16" y="23" width="8" height="12" fill={status === "DELIVERED" ? "#ffb020" : "#62626e"} /></svg>
     </div>
   );
 }

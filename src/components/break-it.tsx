@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { REPO_URL } from "@/lib/site";
 import { errorText } from "./api";
+import { ShieldIcon } from "./icons";
 import { ATTACKS, customers, type Call } from "./attacks";
 
 type Result = { state: "running" | "blocked" | "broken" | "failed"; verdict: string; ms?: number; calls: Call[] };
@@ -31,23 +32,23 @@ export function BreakIt() {
 
   return (
     <>
-      <div className="sticky top-0 z-10 bg-haldi">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-5 py-4 sm:px-10">
-          <p role="status" className="font-display text-3xl leading-none font-bold tabular-nums sm:text-4xl">
+      <div className="sticky top-0 z-10 border-b border-line bg-paper">
+        <div className="mx-auto flex max-w-[69rem] flex-wrap items-center justify-between gap-4 px-5 py-4 sm:px-10">
+          <p role="status" className="title text-2xl leading-none tabular-nums sm:text-4xl">
             {results.length ? `${blocked} of ${ATTACKS.length} blocked` : `${ATTACKS.length} attacks ready`}
           </p>
-          <button onClick={runAll} disabled={running} className="btn bg-ink px-6 py-3.5 text-lg text-white hover:bg-wine">
+          <button onClick={runAll} disabled={running} className="btn btn-main px-6 py-3.5">
             {running ? "Attacking…" : results.length ? "Attack again" : "Attack Twiggy"}
           </button>
         </div>
       </div>
-      <ol className="mx-auto max-w-5xl px-5 py-6 sm:px-10">
+      <ol className="mx-auto max-w-[69rem] px-5 py-6 sm:px-10">
         {ATTACKS.map((a, i) => {
           const r = results[i];
           return (
             <li key={a.title} className="grid grid-cols-1 gap-x-10 gap-y-3 border-b border-line py-8 last:border-0 md:grid-cols-[1fr_20rem]">
               <div>
-                <h2 className="font-display text-3xl leading-none font-bold text-balance">{a.title}</h2>
+                <h2 className="title text-2xl leading-tight sm:text-3xl">{a.title}</h2>
                 <p className="mt-2 text-lg leading-relaxed">{a.plan}</p>
               </div>
               <div className="min-h-20">
@@ -83,11 +84,11 @@ function Verdict({ result }: { result?: Result }) {
   if (result.state === "running") return <p className="animate-pulse text-lg font-semibold">Attacking…</p>;
   const good = result.state === "blocked";
   return (
-    <p className="rise flex items-center gap-3">
-      <svg viewBox="0 0 24 28" aria-hidden className="w-9 shrink-0"><path d="M12 1 23 5V13C23 20 18.5 25 12 27.5 5.5 25 1 20 1 13V5Z" fill={good ? "#7c0f24" : "#cf2a1b"} /><path d={good ? "m7 14 3.6 3.6L17.2 10.6" : "M8 9.5 16 18M16 9.5 8 18"} fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+    <p className={`rise flex w-fit items-center gap-3 rounded-2xl px-4 py-3 ${good ? "bg-good-tint text-good" : "bg-tint text-chilli"}`}>
+      <ShieldIcon bad={!good} className="size-7 shrink-0" />
       <span>
-        <strong className="block font-display text-2xl leading-none font-bold">{good ? "Blocked" : result.state === "broken" ? "Got through" : "Couldn’t run"}</strong>
-        <span className="font-mono text-sm break-all">{result.verdict}</span>
+        <strong className="block text-lg leading-tight font-extrabold">{good ? "Blocked" : result.state === "broken" ? "Got through" : "Couldn’t run"}</strong>
+        <span className="font-mono text-xs break-all">{result.verdict}</span>
       </span>
     </p>
   );

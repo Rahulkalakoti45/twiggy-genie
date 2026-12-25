@@ -6,6 +6,7 @@
 import { useState } from "react";
 import type { GenieMessage } from "@/lib/genie/gate";
 import { rupees } from "./api";
+import { ShieldIcon } from "./icons";
 import { allergenLabel, DIET_LABEL } from "./profile-fields";
 import type { Diet } from "@/lib/validation";
 
@@ -64,29 +65,28 @@ function readStep(part: ToolPart) {
   } as const;
 }
 
-const DOT = { stopped: "bg-chilli", running: "animate-pulse bg-haldi", done: "bg-wine" };
+const DOT = { stopped: "bg-chilli", running: "animate-pulse bg-accent", done: "bg-ink" };
 
 export function Steps({ parts }: { parts: ToolPart[] }) {
   const [open, setOpen] = useState<string | null>(null);
   const shown = parts.find((p) => p.toolCallId === open);
   return (
     <div>
-      <ol aria-label="What Genie did" className="flex flex-col sm:flex-row sm:flex-wrap sm:gap-y-2">
+      <ol aria-label="What Genie did" className="flex flex-col sm:flex-row sm:flex-wrap sm:gap-x-5 sm:gap-y-2">
         {parts.map((part, i) => {
           const { label, state } = readStep(part);
           return (
             <li key={part.toolCallId} className="rise relative flex items-start pb-3 last:pb-0 sm:items-center sm:pb-0">
-              {/* The line to the next step: down on phones, sideways on wide screens. */}
+              {/* The line to the next step, on phones where the steps are a list. */}
               {i < parts.length - 1 && <span aria-hidden className="absolute top-6 -bottom-0.5 left-[9px] w-0.5 bg-line sm:hidden" />}
               <button onClick={() => setOpen(open === part.toolCallId ? null : part.toolCallId)} aria-expanded={open === part.toolCallId} title={part.toolName}
-                className="group flex items-start gap-2.5 rounded text-left font-medium text-ink sm:items-center">
+                className="group flex items-start gap-2.5 rounded text-left text-sm font-semibold text-ink sm:items-center">
                 <span aria-hidden className={`mt-0.5 grid size-5 shrink-0 place-items-center rounded-full sm:mt-0 ${DOT[state]}`}>
                   {state === "done" && <svg viewBox="0 0 12 12" className="size-3"><path d="M2.5 6.3 5 8.8 9.6 3.6" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>}
                   {state === "stopped" && <svg viewBox="0 0 12 12" className="size-3"><path d="M3.5 3.5 8.5 8.5M8.5 3.5 3.5 8.5" stroke="#fff" strokeWidth="2" strokeLinecap="round" /></svg>}
                 </span>
                 <span className="group-hover:underline group-hover:underline-offset-4">{label}</span>
               </button>
-              {i < parts.length - 1 && <span aria-hidden className="mx-3 hidden h-0.5 w-6 bg-line sm:block" />}
             </li>
           );
         })}
@@ -113,9 +113,9 @@ export function KeptAway({ parts }: { parts: ToolPart[] }) {
   const why = Object.entries(allergens).sort((a, b) => b[1] - a[1]).map(([a, n]) => `${n} with ${allergenLabel(a)}`);
   if (diet) why.push(`${diet} not ${DIET_LABEL[most.filters_applied.diet as Diet]?.replace(/^[VE]/, (c) => c.toLowerCase()) ?? "in your diet"}`);
   return (
-    <p className="rise flex w-fit items-center gap-3 rounded-xl border border-line bg-card py-2.5 pr-4 pl-3">
-      <svg viewBox="0 0 24 28" aria-hidden className="w-6 shrink-0"><path d="M12 1 23 5V13C23 20 18.5 25 12 27.5 5.5 25 1 20 1 13V5Z" fill="#7c0f24" /><path d="m7 14 3.6 3.6L17.2 10.6" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
-      <span><strong className="font-semibold">{plural(most.excluded_dishes_for_your_profile, "dish", "dishes")} kept away from you:</strong> {list.format(why)}</span>
+    <p className="rise flex w-fit items-center gap-2.5 rounded-xl bg-good-tint px-4 py-2.5 text-good">
+      <ShieldIcon className="size-5 shrink-0" />
+      <span><strong className="font-bold">{plural(most.excluded_dishes_for_your_profile, "dish", "dishes")} kept away from you:</strong> {list.format(why)}</span>
     </p>
   );
 }

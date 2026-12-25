@@ -8,9 +8,9 @@ import { ProfileFields, readProfile } from "./profile-fields";
 export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   return (
     <dialog ref={(el) => { if (el && !el.open) { el.showModal(); el.querySelector<HTMLElement>("[data-focus]")?.focus(); } }} onClose={onClose}
-      className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-xl bg-paper p-6 text-ink backdrop:bg-ink/50">
+      className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-3xl bg-paper p-6 text-ink backdrop:bg-ink/60 sm:p-8">
       <div className="mb-4 flex items-center justify-between gap-4">
-        <h2 className="font-display text-2xl font-bold">{title}</h2>
+        <h2 className="title text-2xl">{title}</h2>
         <button onClick={onClose} className="rounded px-2 py-1 text-sm font-semibold text-muted hover:text-ink">Close</button>
       </div>
       {children}

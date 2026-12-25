@@ -4,7 +4,7 @@ import { GenieApp } from "@/components/genie-app";
 import { Welcome } from "@/components/welcome";
 import { SESSION_COOKIE, userFromToken } from "@/lib/auth";
 import { viewCart } from "@/lib/commerce/cart";
-import { cuisinesFor } from "@/lib/commerce/search";
+import { cuisinesFor, menuSamples } from "@/lib/commerce/search";
 import { currentGroup } from "@/lib/commerce/groups";
 import { getUsual } from "@/lib/commerce/usual";
 import { listOrders } from "@/lib/commerce/orders";
@@ -13,7 +13,7 @@ import { publicUser } from "@/lib/users";
 
 export default function Page() {
   return (
-    <Suspense fallback={<p className="grid min-h-dvh place-items-center bg-wine text-xl text-white">Opening Twiggy…</p>}>
+    <Suspense fallback={<main className="grid min-h-dvh place-items-center text-xl font-bold">Opening Twiggy…</main>}>
       <Home />
     </Suspense>
   );
@@ -23,7 +23,7 @@ export default function Page() {
 async function Home() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const user = token ? await userFromToken(token) : null;
-  if (!user) return <Welcome />;
+  if (!user) return <Welcome menu={await menuSamples("Bengaluru", ["Masala Dosa", "Paneer Butter Masala", "Idli Sambar", "Pav Bhaji", "Gulab Jamun", "Medu Vada", "Pani Puri", "Dal Makhani"])} />;
   const [cart, { orders }, conversation, { offers }, group, usual] = await Promise.all([
     viewCart(user), listOrders(user, 1), latestConversation(user), cuisinesFor(user), currentGroup(user), getUsual(user),
   ]);
