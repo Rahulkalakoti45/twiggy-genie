@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { CartView, OrderView } from "@/lib/genie/gate";
-import { api, errorText, rupees } from "./api";
+import { rupees } from "@/lib/money";
+import { api, errorText } from "./api";
 import { DishPhoto, DishPhotos } from "./dish-photo";
 import { VegMark } from "./icons";
 

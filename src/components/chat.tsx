@@ -4,7 +4,8 @@ import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import { useEffect, useRef, useState } from "react";
 import { textOf, type GenieMessage } from "@/lib/genie/gate";
-import { readableError, rupees } from "./api";
+import { rupees } from "@/lib/money";
+import { readableError } from "./api";
 import { DishPhoto } from "./dish-photo";
 import { MicIcon, SendIcon } from "./icons";
 import { Thinking } from "./moments";
@@ -89,6 +90,14 @@ export function Chat({ cuisines, usual, conversation, outboxRef, onBusy, onData,
   }, [sendMessage]);
   useEffect(() => { onBusy(busy); }, [busy, onBusy]);
   useEffect(() => { outboxRef.current = send; });
+  // Only going UP means "let me read this". The list also moves away from its end when it grows, and that isn't the user.
+  const lastTop = useRef(0);
+  function noteScroll(box: HTMLElement) {
+    if (box.scrollHeight - box.scrollTop - box.clientHeight < 80) follow.current = true;
+    else if (box.scrollTop < lastTop.current) follow.current = false;
+    lastTop.current = box.scrollTop;
+  }
+
   // Stay at the newest message whenever the list grows: also for a bill or dish cards that appear after the text.
   const started = messages.length > 0;
   useEffect(() => {
@@ -107,7 +116,7 @@ export function Chat({ cuisines, usual, conversation, outboxRef, onBusy, onData,
   return (
     <section aria-label="Chat with Genie" className="flex min-h-0 flex-1 flex-col">
       {messages.length > 0 && <h1 className="sr-only">Chat with Genie</h1>}
-      <div ref={list} onScroll={(e) => { const box = e.currentTarget; follow.current = box.scrollHeight - box.scrollTop - box.clientHeight < 80; }}
+      <div ref={list} onScroll={(e) => noteScroll(e.currentTarget)}
         className="min-h-0 flex-1 overflow-y-auto px-4 [scrollbar-gutter:stable] sm:px-8">
         <div className={`mx-auto flex min-h-full max-w-3xl flex-col gap-7 py-6 ${messages.length ? "justify-end" : "justify-center"}`} role="log">
           {!messages.length && (

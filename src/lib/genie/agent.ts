@@ -4,6 +4,7 @@
 //   place             a real "yes" to our own question → we call place_order, no LLM involved
 //   reconfirm_amount  first "yes" to a total above ₹2,000 → we ask again
 //   bill              "show me the bill" → preview, no LLM needed
+//   declined          "no", "cancel it" to a bill → nothing is ordered, the cart stays, no LLM needed
 //   usual             "my usual", "same as last time" → their past order, checked again, no LLM needed
 //   agent             everything else → the LLM works with the MCP tools, minus place_order
 import {
@@ -17,6 +18,7 @@ import { eatersOf } from "../commerce/eaters";
 import { getUsual } from "../commerce/usual";
 import { HIGH_VALUE_THRESHOLD } from "../commerce/guardrails";
 import { currentPortions, decide, isErrorOutput, newlyStated, statedProfile, textOf, type CartView, type ConfirmRequest, type GenieMessage, type OrderView, type TurnMetadata } from "./gate";
+import { rupees } from "../money";
 import { replyLanguage } from "./intent";
 import { asksForYes, claimsAdded, matchingOptions, namedIn, namesIn, optionsFor } from "./options";
 import { buildPrompt } from "./prompt";
@@ -73,6 +75,11 @@ export function runTurn(input: TurnInput) {
 
         if (decision.kind === "reconfirm_amount") {
           askHighValue(writer, decision.confirm);
+        } else if (decision.kind === "declined") {
+          const { question, options } = standardQuestion((await cuisinesFor(input.user, rules.stated)).offers.map((o) => o.cuisine));
+          say(writer, "Okay, nothing was ordered. Your cart is still there if you change your mind.");
+          say(writer, question);
+          writer.write({ type: "data-asked", data: { question, options } });
         } else {
           twiggy = await connectTwiggy(input.mcpUrl, input.token);
           if (decision.kind === "place") {
@@ -215,10 +222,10 @@ const previewReady: StopCondition<ToolSet> = ({ steps }) =>
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 function showPreview(writer: Writer, p: any) {
-  const overLimit = p.over_stated_limit ? ` That's above the ₹${p.over_stated_limit} you mentioned earlier.` : "";
-  const items = p.items.map((i: any) => `${i.quantity} × ${i.name} (₹${i.line_total})`).join(", ");
-  const budget = p.over_budget && !overLimit ? ` That's over your usual ₹${p.budget} budget.` : "";
-  say(writer, `${items} from ${p.restaurant.name}.\nTotal ₹${p.total}, about ${p.eta_minutes} min, to ${p.address}.${overLimit}${budget}\n\nShall I place this order? Reply "yes" to confirm.`);
+  const overLimit = p.over_stated_limit ? ` That's above the ${rupees(p.over_stated_limit)} you mentioned earlier.` : "";
+  const items = p.items.map((i: any) => `${i.quantity} × ${i.name} (${rupees(i.line_total)})`).join(", ");
+  const budget = p.over_budget && !overLimit ? ` That's over your usual ${rupees(p.budget)} budget.` : "";
+  say(writer, `${items} from ${p.restaurant.name}.\nTotal ${rupees(p.total)}, about ${p.eta_minutes} min, to ${p.address}.${overLimit}${budget}\n\nShall I place this order? Reply "yes" to confirm.`);
   writer.write({
     type: "data-confirm",
     data: { confirmation_id: p.confirmation_id, total: p.total, stage: "order", requires_high_value_ack: p.requires_high_value_ack },
@@ -255,7 +262,7 @@ async function orderUsual(writer: Writer, twiggy: Twiggy, user: User, which: "mo
 }
 
 function askHighValue(writer: Writer, confirm: ConfirmRequest) {
-  say(writer, `Just checking, because this is above ₹${HIGH_VALUE_THRESHOLD}: the total is ₹${confirm.total}. Reply "yes" once more to place it.`);
+  say(writer, `Just checking, because this is above ${rupees(HIGH_VALUE_THRESHOLD)}: the total is ${rupees(confirm.total)}. Reply "yes" once more to place it.`);
   writer.write({ type: "data-confirm", data: { ...confirm, stage: "high_value" } });
 }
 
@@ -266,7 +273,7 @@ async function place(writer: Writer, twiggy: Twiggy, confirm: ConfirmRequest, ru
   });
   if (!isErrorOutput(order)) {
     updatePanels(writer, { cart: await twiggy.call("view_cart") });
-    say(writer, `Order placed. ${order.restaurant.name}, ₹${order.total}, arriving in about ${order.eta_minutes} min. Ask me "where's my order?" any time.`);
+    say(writer, `Order placed. ${order.restaurant.name}, ${rupees(order.total)}, arriving in about ${order.eta_minutes} min. Ask me "where's my order?" any time.`);
     return;
   }
   if (order.error.code === "CONFIRMATION_USED") {

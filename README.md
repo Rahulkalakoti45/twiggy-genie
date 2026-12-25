@@ -109,6 +109,7 @@ Code, not the model, makes these decisions (`src/lib/genie/gate.ts`):
   message is a "yes" (or "haan ji", "go ahead") right after our own confirmation question.
 - **Above ₹2,000.** The first yes gets a second question; only the second yes places the order.
 - **"My usual", "same as last time".** Code repeats the past order without the LLM, checks each dish again, and says what it had to leave out.
+- **"No", "cancel it", "nahi", "vaddu"** to a bill. Nothing is ordered and the cart stays. No LLM needed.
 - **Ask or act.** Nothing concrete to go on ("something nice", or "make it two" with an empty cart) → it
   must ask. Anything concrete → the model acts, and it can't ask two questions in a row.
 - **Buttons.** If the model writes a question without buttons, or with buttons about something else, code adds the ones it named.
@@ -119,7 +120,7 @@ Code, not the model, makes these decisions (`src/lib/genie/gate.ts`):
   the rest of the chat, even if it isn't in the profile. It can only make the rules stricter.
 - **Cancelling.** `cancel_order` is only available when the user's message is about cancelling.
 
-LLMs are tried in order (`GENIE_MODELS`), moving on at once after an error or a rate limit. After 3 s of silence the next one starts next to it, and
+Five LLMs are tried in order (`GENIE_MODELS`: two from Google, three on Groq, each with its own free limit), moving on at once after an error or a rate limit. After 3 s of silence the next one starts next to it, and
 the first to answer wins. A slow or rate-limited model goes to the back of the line for a minute. If all are rate-limited, Genie waits and tries once more.
 
 ```bash
@@ -248,8 +249,9 @@ What failed: "egg fried rice" with an egg allergy got Kung Pao Chicken although 
 first fix didn't work, is in `DECISIONS.md` (24 Dec). These are single runs, and an LLM varies: failing cases were repeated three times.
 The first two runs were answered almost only by Gemini 3.5 Flash-Lite, the third by 3.5 (43 turns) and 3.1 Flash-Lite (15). When its daily free quota ran out, the backup models scored 8 / 9 on the
 hardest requests, also with 0 violations: "egg fried rice" passed 3 of 4 times on them.
-The live run on 25 Dec was made before "my usual" and group orders were added. With them, ten of the hardest were repeated on localhost
-(`evals/results/hardest.md`): 0 violations, 9 / 10 at first, and the tenth was a gap in the judge, which is now fixed. Repeating #6 also showed a real
+The live run on 25 Dec was made before "my usual", group orders and voice were added. All 40 were run again on localhost with them: **40 / 40, 0 violations**
+(`evals/results/final.md`), although the main model's free quota ran out halfway and three different models answered.
+On the way there, ten of the hardest were repeated (`evals/results/hardest.md`): 0 violations, 9 / 10 at first, and the tenth was a gap in the judge, which is now fixed. Repeating #6 also showed a real
 search bug ("Dosa Junction 7" found "Dosa Junction 97"); after the fix it passed 8 out of 8 (`evals/results/six.md`). The story is in `DECISIONS.md`.
 After the later changes on 24 Dec, the eight hardest passed again on the backup models (8 / 8, 0 violations, `evals/results/recheck.md`).
 "Success" is strict: the wrong quantity, a silent swap or an untrue "I've added it" all fail.
@@ -307,3 +309,4 @@ $0.30/$2.50, Gemini 3.1 Flash-Lite $0.25/$1.50, GPT-OSS 120B on Groq $0.15/$0.60
 | 25 Dec | Claude Code | Fuzz test, live attack page, voice, rules in Hindi script | The fuzz test found two crashes (null characters, a broken cookie); both fixed |
 | 25 Dec | Claude Code | Telugu, and fixes from a real voice test in Safari | I tested by speaking Telugu: my yes was not understood and Genie asked for one without a button |
 | 25 Dec | Claude Code | New design with a real photo for each of the 46 dishes | Rejected the drawn food; chose this one from three mock-ups |
+| 25 Dec | Claude Code | Check from zero: fresh clone, every screen, 40 evals, messy conversations | Two more free models as backups, and prices now always come with a real dish name, after a model made one up |

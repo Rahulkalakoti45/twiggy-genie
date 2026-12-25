@@ -380,3 +380,15 @@ test("a reply that asks for a yes is noticed, so the bill can be shown with it",
   assert.ok(!asksForYes("Yes, we have dosas from ₹184."));
   assert.ok(!asksForYes("Your order is on its way."));
 });
+
+test("'cancel it' to a bill needs no AI, and is never mistaken for a yes", () => {
+  const bill: GenieMessage[] = [{ id: "1", role: "assistant", parts: [{ type: "data-confirm", data: { confirmation_id: "cnf_x", total: 272, stage: "order", requires_high_value_ack: false } }] }];
+  for (const t of ["no", "cancel it", "Cancel my order", "nahi", "नहीं", "vaddu", "వద్దు", "don't order", "not now", "rehne do"]) { assert.equal(decide(bill, t, false).kind, "declined", t); assert.ok(!isYes(t), t); }
+  for (const t of ["no, make it two", "no onions please", "cancel the dosa and add idli", "not spicy"]) assert.equal(decide(bill, t, false).kind, "agent", t);
+  assert.equal(decide([], "cancel my order", true).kind, "agent", "without a bill it is about a placed order");
+});
+
+test("a reply that offers to confirm brings the bill as well", () => {
+  assert.ok(asksForYes("Your order isn’t placed yet, just a preview. Let me know if you’d like to confirm it."));
+  assert.ok(!asksForYes("Your order was confirmed by the restaurant."));
+});

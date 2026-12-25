@@ -5,7 +5,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import type { GroupView, groupMenu } from "@/lib/commerce/groups";
-import { api, errorText, rupees } from "./api";
+import { rupees } from "@/lib/money";
+import { api, errorText } from "./api";
 import { DishPhoto } from "./dish-photo";
 import { allOfYou, People, Unsafe } from "./group";
 import { AllergyField, DietField, eatsLabel } from "./profile-fields";

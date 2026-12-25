@@ -1,7 +1,6 @@
 "use client";
 
 import type { GenieData, GenieMessage } from "@/lib/genie/gate";
-import { rupees } from "./api";
 import { Choices, hasPictures } from "./choices";
 import { DishCard, DishPhotos } from "./dish-photo";
 import { ShareLink } from "./group";
@@ -10,6 +9,7 @@ import { allergenLabel, DIET_LABEL } from "./profile-fields";
 import { VegMark } from "./icons";
 import { KeptAway, Steps } from "./steps";
 import type { Diet } from "@/lib/validation";
+import { rupees } from "@/lib/money";
 
 /** Some models write **bold**. The chat shows plain text. */
 const withoutStars = (text: string) => text.replace(/\*\*(.+?)\*\*/g, "$1");
@@ -44,7 +44,7 @@ export function Message({ message, live, actions }: { message: GenieMessage; liv
       {tools.length > 0 && <Steps parts={tools} />}
       <KeptAway parts={tools} />
       {message.parts.map((part, i) => {
-        // The drawn bill replaces the plain-text bill that the server writes for API users.
+        // The bill card replaces the plain-text bill that the server writes for API users.
         const next = message.parts[i + 1];
         if (part.type === "text" && next?.type === "data-confirm" && next.data.stage === "order") {
           if (bill) return <Bill key={i} bill={bill}>{live && <Confirm confirm={next.data} actions={actions} />}</Bill>;

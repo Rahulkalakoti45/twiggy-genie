@@ -9,7 +9,7 @@ const IN_LATIN: Record<string, string> = Object.fromEntries(String.raw`
   हाँ haan|हां haan|हा haan|जी ji|ठीक theek|है hai|हैं hain|बिल्कुल bilkul|बिलकुल bilkul|पक्का pakka|ओके ok|यस yes|कर kar|करो karo|दो do|दे de|दीजिए dijiye|ऑर्डर order|आर्डर order
   मूंगफली peanut|मूँगफली peanut|पीनट peanut|मेवे nuts|मेवा nuts|नट्स nuts|काजू nuts|बादाम nuts|दूध milk|डेयरी dairy|अंडा egg|अंडे egg|अण्डा egg|सोया soy|ग्लूटेन gluten|गेहूं wheat|गेहूँ wheat|झींगा prawn|झींगे prawn|केकड़ा crab
   एलर्जी allergy|एलर्जिक allergic|से se|नहीं nahi|मत mat|बिना bina|और and|या or|जैन jain|शाकाहारी vegetarian|वेजिटेरियन vegetarian|मैं main|हम hum|हूँ hoon|हूं hoon
-  के ke|अंदर andar|नीचे neeche|कम kam|तक tak|रुपये rupees|रुपए rupees|रद्द radd|कैंसिल cancel|मेरा mera|यूज़ुअल usual|यूजुअल usual|वही wahi|फिर phir|दोबारा dobara
+  के ke|अंदर andar|नीचे neeche|कम kam|तक tak|रुपये rupees|रुपए rupees|रद्द radd|कैंसिल cancel|रहने rehne|मेरा mera|यूज़ुअल usual|यूजुअल usual|वही wahi|फिर phir|दोबारा dobara
   कुछ kuch|खाना khana|खाने khane|चाहिए chahiye|मुझे mujhe|भूख bhook|लगी lagi|अच्छा accha|मंगाओ mangao|भाई bhai|बिल bill|दिखाओ show
   అవును avunu|సరే sare|ఓకే ok|పెట్టండి pettandi|పెట్టు pettu|చేయండి cheyandi|చెయ్యండి cheyandi|ఆర్డర్ order|కావాలి kavali|వద్దు vaddu|లేకుండా lekunda|పడదు padadu|నాకు naaku|మాకు maaku|నేను nenu
   వేరుశెనగ peanut|వేరుశనగ peanut|పల్లీ peanut|పల్లీలు peanut|జీడిపప్పు nuts|బాదం nuts|పాలు milk|గుడ్డు egg|గుడ్లు egg|కోడిగుడ్డు egg|రొయ్యలు prawn|రొయ్య prawn|పీత crab|గోధుమ wheat|సోయా soy|గ్లూటెన్ gluten
@@ -45,6 +45,13 @@ export function isYes(text: string): boolean {
   if (!w.length || w.length > 8) return false;
   if (!w.every((x) => STRONG_YES.has(x) || YES_FILLER.has(x))) return false;
   return w.some((x) => STRONG_YES.has(x)) || /^(go ahead|(please |pls )?(place|book|order) (it|this|the order|this order|my order)|order now$|(theek hai )?(order )?kar do|(order )?(pettandi|pettu|cheyandi|cheyyandi))/.test(w.join(" "));
+}
+
+const NO = new Set("no nope nah not now cancel it that this the order my please pls stop dont leave nahi nahin mat rehne do vaddu vaddhu ledu radd karo kar".split(" "));
+/** "No", "cancel it", "nahi", "vaddu": the WHOLE message turns down what was just proposed. */
+export function isNo(text: string): boolean {
+  const w = words(text);
+  return w.length > 0 && w.length <= 6 && w.every((x) => NO.has(x)) && has(text, /\b(no|nope|nah|cancel|stop|dont|leave|nahi|nahin|mat|rehne|vaddu|vaddhu|radd|not)\b/);
 }
 
 /** "Order it", "place the order", "order pettandi": an approval that names the order, unlike a bare "yes". */

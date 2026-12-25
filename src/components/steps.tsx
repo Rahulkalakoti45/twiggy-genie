@@ -5,10 +5,10 @@
 
 import { useState } from "react";
 import type { GenieMessage } from "@/lib/genie/gate";
-import { rupees } from "./api";
 import { ShieldIcon } from "./icons";
 import { allergenLabel, DIET_LABEL } from "./profile-fields";
 import type { Diet } from "@/lib/validation";
+import { rupees } from "@/lib/money";
 
 type ToolPart = Extract<GenieMessage["parts"][number], { type: "dynamic-tool" }>;
 

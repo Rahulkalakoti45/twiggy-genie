@@ -5,7 +5,8 @@ import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createGroq } from "@ai-sdk/groq";
 import type { LanguageModelV4 } from "@ai-sdk/provider";
 
-const DEFAULT_MODELS = "google:gemini-3.5-flash-lite,google:gemini-3.1-flash-lite,groq:openai/gpt-oss-120b";
+/** Best first. Each has its own free limit, so every extra one keeps Genie answering a little longer. All were tested with real orders. */
+const DEFAULT_MODELS = "google:gemini-3.5-flash-lite,google:gemini-3.1-flash-lite,groq:openai/gpt-oss-120b,groq:openai/gpt-oss-20b,groq:qwen/qwen3.8-27b";
 const SLOW_MS = 3_000; // they normally start within a second
 const START_TIMEOUT_MS = 12_000;
 const REST_MS = 60_000;

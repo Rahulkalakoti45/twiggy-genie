@@ -358,3 +358,13 @@ The safety rule never failed: nothing was ordered without a clear yes. But a rul
 food. So we stopped guessing, made three mock-ups with real photos, and I picked one: white, bright orange, big photos. Every dish on the menu now has
 its own photo (`data/PHOTOS.md`), checked by eye so that no vegetarian dish shows meat, and a test makes sure none is missing. The cost: about 6 MB
 of pictures in the repo, loaded only when they are needed, and photos that show the kind of dish and not the made-up restaurant's own plate.
+
+**A model made up a dish.** Told that chikki is blocked, a backup model offered "Masala Corn (₹92)". No restaurant sells it. The price was real: our own
+hint said "Street Food from ₹92" without saying what that buys. Now every price given to a model comes with the dish (`offersFor`), and a test checks
+that it exists and is safe. The dish could never have been ordered, because the cart takes ids and not names, but the reply was wrong.
+
+**"We don't have it" and "you can't have it" are different.** A search for a dish that is only blocked said that nothing matches. Now it says that the dish is
+on the menu and which allergy blocks it (`allBlockedHint`), and only if no price or time filter is the real reason.
+
+**Three free models were used up at the same moment.** Every model has its own free limit, so two more on Groq were added after testing them with real orders.
+The larger Gemini Flash models didn't answer within 12 seconds and were left out. This makes an outage rarer. Only a paid tier rules it out.

@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { distanceKm, etaMinutes, travelMinutes } from "../src/lib/commerce/eta";
 import { checkDish, dietAllows } from "../src/lib/commerce/guardrails";
-import { blockedHint, cheapestByCuisine, filterCatalogue, listCuisines, nameOnlyHint, noMatchHint, searchSchema, wordsToFilters } from "../src/lib/commerce/search";
+import { allBlockedHint, blockedHint, cheapestByCuisine, filterCatalogue, listCuisines, nameOnlyHint, offersFor, noMatchHint, searchSchema, wordsToFilters } from "../src/lib/commerce/search";
 import type { Dish, Restaurant } from "../src/lib/commerce/catalog";
 import { statusAt } from "../src/lib/commerce/simulator";
 import { CITIES } from "../src/lib/cities";
@@ -199,4 +199,21 @@ test("a restaurant's number must match exactly: 7 is not 97", () => {
   assert.deepEqual(names("Dosa Junction 97"), ["Dosa Junction 97"]);
   // Every open restaurant can be found by its own full name, and nothing else comes with it.
   for (const r of blrRestaurants.filter((r) => r.is_open)) assert.deepEqual(names(r.name), [r.name]);
+});
+
+test("a dish that is only blocked is never called unavailable", () => {
+  const found = search({ diet: "veg", allergens: ["peanut"] }, { query: "chikki" });
+  assert.equal(found.count, 0);
+  assert.ok(found.excluded_dishes_for_your_profile > 0);
+  assert.match(allBlockedHint("chikki", found.excluded_because, ""), /blocked for this user because of: peanut/);
+});
+
+test("every offered price comes with a real, safe dish, so no model has to make one up", () => {
+  const profile = { diet: "veg" as const, allergens: ["peanut"] };
+  const offers = offersFor(blrRestaurants, allDishes, profile, blr, {});
+  assert.ok(offers.length > 3);
+  for (const o of offers) {
+    const dish = allDishes.find((d) => d.name === o.dish && d.price === o.from);
+    assert.ok(dish && checkDish(profile, dish).length === 0, JSON.stringify(o));
+  }
 });

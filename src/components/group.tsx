@@ -5,7 +5,8 @@
 import { useState, useSyncExternalStore } from "react";
 import type { GroupView } from "@/lib/commerce/groups";
 import { SITE_URL } from "@/lib/site";
-import { api, errorText, rupees, type PublicUser } from "./api";
+import { rupees } from "@/lib/money";
+import { api, errorText, type PublicUser } from "./api";
 import { Dialog } from "./dialogs";
 import { eatsLabel } from "./profile-fields";
 

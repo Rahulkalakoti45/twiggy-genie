@@ -141,7 +141,8 @@ function matchCatalogue(
   };
 }
 
-export type CuisineOffer = { cuisine: string; from: number };
+/** `dish` = what that price buys. With only "Street Food from ₹92", a small model once made up a "Masala Corn (₹92)". */
+export type CuisineOffer = { cuisine: string; from: number; dish?: string };
 
 /** Each cuisine in these results with its lowest price, cheapest first. */
 export function cheapestByCuisine(results: { cuisine: string; cheapest_price: number }[]): CuisineOffer[] {
@@ -150,8 +151,18 @@ export function cheapestByCuisine(results: { cuisine: string; cheapest_price: nu
   return [...cheapest].map(([cuisine, from]) => ({ cuisine, from })).sort((a, b) => a.from - b.from);
 }
 
-/** "South Indian from ₹184, Healthy from ₹190" */
-export const listCuisines = (offers: CuisineOffer[]) => offers.map((o) => `${o.cuisine} from ₹${o.from}`).join(", ");
+/** What these people can order at all, by cuisine, each with its cheapest dish. */
+export function offersFor(restaurants: Restaurant[], dishes: Dish[], profile: Profile, at: Located, safety: Pick<SearchInput, "diet" | "exclude_allergens">): CuisineOffer[] {
+  const extra: Profile = { diet: safety.diet ?? "nonveg", allergens: safety.exclude_allergens ?? [] };
+  const open = new Map(restaurants.filter((r) => r.is_open).map((r) => [r.id, r.cuisine]));
+  return cheapestByCuisine(filterCatalogue(restaurants, dishes, profile, at, searchSchema.parse({ ...safety, limit: 20 })).restaurants).map((offer) => ({
+    ...offer,
+    dish: dishes.find((d) => d.price === offer.from && open.get(d.restaurant_id) === offer.cuisine && !checkDish(profile, d).length && !checkDish(extra, d).length)?.name,
+  }));
+}
+
+/** "South Indian from ₹184 (Medu Vada), Healthy from ₹190 (Quinoa Salad)" */
+export const listCuisines = (offers: CuisineOffer[]) => offers.map((o) => `${o.cuisine} from ₹${o.from}${o.dish ? ` (${o.dish})` : ""}`).join(", ");
 
 const CUISINES = ["South Indian", "North Indian", "Biryani", "Chinese", "Street Food", "Seafood", "Healthy", "Desserts"];
 export type OnOffer = { offers: CuisineOffer[]; notSold: string[] };
@@ -162,9 +173,9 @@ export type OnOffer = { offers: CuisineOffer[]; notSold: string[] };
  */
 export async function cuisinesFor(user: User, stated?: Profile): Promise<OnOffer> {
   const [{ restaurants, dishes }, eaters] = await Promise.all([loadCity(user.city), eatersOf(user)]);
-  const onlySafety = searchSchema.parse({ diet: stated?.diet, exclude_allergens: stated?.allergens, limit: 20 });
+  const safety = { diet: stated?.diet, exclude_allergens: stated?.allergens as SearchInput["exclude_allergens"] };
   return {
-    offers: cheapestByCuisine(filterCatalogue(restaurants, dishes, eaters, user, onlySafety).restaurants),
+    offers: offersFor(restaurants, dishes, eaters, user, safety),
     notSold: CUISINES.filter((c) => !restaurants.some((r) => r.is_open && r.cuisine === c)),
   };
 }
@@ -179,6 +190,10 @@ export async function menuSamples(city: City, names: string[]) {
   });
 }
 export type MenuSample = Awaited<ReturnType<typeof menuSamples>>[number];
+
+/** "Chikki" with a peanut allergy: "we don't have it" would be wrong. It is on the menu, and this user must not eat it. */
+export const allBlockedHint = (query: string | undefined, because: Record<string, number>, available: string) =>
+  `${query ? `"${query}"` : "This food"} is on menus here, but every such dish is blocked for this user because of: ${Object.keys(because).join(", ").replaceAll("_", " ")}. Say exactly that, not that it is unavailable. Safe for them: ${available || "nothing"}.`;
 
 /** For a search that found nothing: say so clearly, and name similar restaurants, open or closed. */
 export function noMatchHint(restaurants: Pick<Restaurant, "id" | "name" | "is_open">[], query: string | undefined, available: string): string {
@@ -232,9 +247,11 @@ export async function searchRestaurants(user: User, raw: SearchInput) {
     const blocked = found.excluded_dishes_for_your_profile > 0 && blockedHint(restaurants, dishes, eaters, user, input);
     if (blocked) return blocked;
     // Only the safety rules, no other filters: what could we offer instead?
-    const onlySafety = searchSchema.parse({ diet: input.diet, exclude_allergens: input.exclude_allergens, limit: 20 });
-    const safe = filterCatalogue(restaurants, dishes, eaters, user, onlySafety);
-    return noMatchHint(restaurants, input.query, listCuisines(cheapestByCuisine(safe.restaurants)));
+    const safety = { diet: input.diet, exclude_allergens: input.exclude_allergens };
+    const available = listCuisines(offersFor(restaurants, dishes, eaters, user, safety));
+    // Only if no price or time filter is the real reason: is there any safe dish of this name at all?
+    const anySafe = filterCatalogue(restaurants, dishes, eaters, user, searchSchema.parse({ ...safety, query: input.query, cuisine: input.cuisine })).count > 0;
+    return !anySafe && found.excluded_dishes_for_your_profile > 0 ? allBlockedHint(input.query, found.excluded_because, available) : noMatchHint(restaurants, input.query, available);
   }
   const help = hint();
   return {

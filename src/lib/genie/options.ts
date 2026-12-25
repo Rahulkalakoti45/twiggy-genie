@@ -12,7 +12,7 @@ export const mentionsMoreThan = (text: string, limit: number) => amountsIn(text)
 export const claimsAdded = (text: string) => /\bI(['’]ve| have)? (just )?added\b/i.test(text);
 
 /** "Tap yes on the preview to place it": without a bill and its button in this reply, that would be a dead end. */
-export const asksForYes = (text: string) => /["“'‘]?\byes\b["”'’]?/i.test(text) && /\b(preview|confirm|place|bill|order)\b/i.test(text);
+export const asksForYes = (text: string) => (/\byes\b/i.test(text) && /\b(preview|confirm|place|bill|order)\b/i.test(text)) || /\b(like|want|ready|please|need) (me )?(to )?(confirm|place)\b/i.test(text);
 
 /**
  * Buttons for a question written as plain text, or null if it isn't a question.

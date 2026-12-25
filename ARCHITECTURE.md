@@ -16,7 +16,7 @@ flowchart TB
     core["Business rules<br/>search, cart, orders, guardrails, simulator<br/>src/lib/commerce"]
   end
 
-  llm["LLMs, tried in order<br/>Gemini 3.5 Flash-Lite → Gemini 3.1 Flash-Lite → GPT-OSS 120B on Groq"]
+  llm["LLMs, tried in order<br/>Gemini 3.5 Flash-Lite → Gemini 3.1 Flash-Lite → three models on Groq"]
   db[("Postgres on Neon")]
 
   web --> chat

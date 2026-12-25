@@ -6,7 +6,7 @@ import type { viewCart } from "../commerce/cart";
 import { combineProfiles, STRICTNESS, type Profile } from "../commerce/guardrails";
 import type { getOrder } from "../commerce/orders";
 import type { Diet } from "../validation";
-import { agrees, isBareReference, isVague, isYes, saysOrder, statedAllergens, statedDiet, statedLimit, statedPortions, wantsBill, wantsCancel, wantsUsual } from "./intent";
+import { agrees, isBareReference, isNo, isVague, isYes, saysOrder, statedAllergens, statedDiet, statedLimit, statedPortions, wantsBill, wantsCancel, wantsUsual } from "./intent";
 import { mentionsMoreThan } from "./options";
 
 /** Written by our code (never by the model) when it asks "shall I place this order?". */
@@ -50,6 +50,7 @@ export type Decision =
   | { kind: "place"; confirm: ConfirmRequest }
   | { kind: "reconfirm_amount"; confirm: ConfirmRequest }
   | { kind: "bill" }
+  | { kind: "declined" }
   | { kind: "usual"; which: "most_often" | "last"; limit: number | null }
   | { kind: "agent"; mustAsk: boolean; mayAsk: boolean; mayCancel: boolean; limit: number | null; limitIsFirm: boolean };
 
@@ -65,6 +66,9 @@ export function decide(history: GenieMessage[], text: string, cartEmpty: boolean
       ? { kind: "reconfirm_amount", confirm }
       : { kind: "place", confirm };
   }
+
+  // "Cancel it" to a bill: nothing was ordered, so there is nothing for the LLM to cancel.
+  if (confirm && isNo(text)) return { kind: "declined" };
 
   // The model sometimes writes 'reply "yes"' itself, without a bill. That yes must not order anything,
   // but it shouldn't be lost either: show the real bill with our own question.

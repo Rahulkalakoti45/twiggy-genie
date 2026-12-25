@@ -22,4 +22,3 @@ export function readableError(json: unknown): string {
 }
 
 export const errorText = (err: unknown) => (err instanceof Error ? err.message : "Something went wrong. Please try again.");
-export const rupees = (n: number) => `₹${n.toLocaleString("en-IN")}`;

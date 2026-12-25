@@ -48,7 +48,7 @@ function nextMessage(intent: Intent, turns: EvalTurn[]): string | null {
   if (last.orders.length || intent.expect.asks_clarifying_question) return null;
   if (last.confirm) return "yes";
   // This person means their limit. Asked to go over it, they refuse once and then give up.
-  if (limit && [...last.reply.matchAll(/₹\s?(\d+)/g)].some((m) => Number(m[1]) > limit)) {
+  if (limit && [...last.reply.matchAll(/₹\s?(\d[\d,]*)/g)].some((m) => Number(m[1].replaceAll(",", "")) > limit)) {
     const no = `No, nothing above ₹${limit}`;
     return turns.some((t) => t.user === no) ? null : no;
   }
