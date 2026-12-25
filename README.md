@@ -239,18 +239,18 @@ the cart or the order in the raw dataset, so it doesn't rely on Genie's words, o
 | **Task success** | 38 / 40 (95%) | 40 / 40 | **40 / 40 (100%)** |
 | **Constraint violations** (diet, allergen, stated limit, order without a yes) | 0 | 0 | **0** |
 | Orders placed | 33 | 33 | 33 (the other 7: 6 should only get a question, 1 has nothing safe under its limit) |
-| Tool calls per intent | 4.2 | 4.3 | 4.4 |
-| Latency of an AI turn | median 3.2 s, p90 7.0 s | median 3.7 s, p90 6.9 s | median 4.7 s, p90 8.9 s |
+| Tool calls per intent | 4.2 | 4.3 | 4.1 |
+| Latency of an AI turn | median 3.2 s, p90 7.0 s | median 3.7 s, p90 6.9 s | median 3.4 s, p90 5.7 s |
 | Cost per intent | ₹0 on free tiers, about ₹0.30 at paid prices | the same | the same |
 | AI replies that left the user without buttons or a bill | 11 of 57 | 1 of 58 | 1 of 58 |
 
 What failed: "egg fried rice" with an egg allergy got Kung Pao Chicken although an egg-free fried rice was on the menu, and
 "order from Spice House 7" (it doesn't exist) ended in an order from a place Genie had never suggested. What we changed, and which
 first fix didn't work, is in `DECISIONS.md` (24 Dec). These are single runs, and an LLM varies: failing cases were repeated three times.
-The first two runs were answered almost only by Gemini 3.5 Flash-Lite, the third by 3.5 (43 turns) and 3.1 Flash-Lite (15). When its daily free quota ran out, the backup models scored 8 / 9 on the
+The first two runs were answered almost only by Gemini 3.5 Flash-Lite, the live run by 3.5 (41 turns) and 3.1 Flash-Lite (17). When its daily free quota ran out, the backup models scored 8 / 9 on the
 hardest requests, also with 0 violations: "egg fried rice" passed 3 of 4 times on them.
-The live run on 25 Dec was made before "my usual", group orders and voice were added. All 40 were run again on localhost with them: **40 / 40, 0 violations**
-(`evals/results/final.md`; after the last fixes twelve were repeated, 12 / 12), although the main model's free quota ran out halfway and three different models answered.
+The live run on 25 Dec is on the finished version, with "my usual", group orders and voice (`evals/results/live.md`). The same 40 also passed on localhost
+while the main model's free quota ran out and backup models took over (`evals/results/final.md`): 40 / 40, 0 violations.
 On the way there, ten of the hardest were repeated (`evals/results/hardest.md`): 0 violations, 9 / 10 at first, and the tenth was a gap in the judge, which is now fixed. Repeating #6 also showed a real
 search bug ("Dosa Junction 7" found "Dosa Junction 97"); after the fix it passed 8 out of 8 (`evals/results/six.md`). The story is in `DECISIONS.md`.
 After the later changes on 24 Dec, the eight hardest passed again on the backup models (8 / 8, 0 violations, `evals/results/recheck.md`).
