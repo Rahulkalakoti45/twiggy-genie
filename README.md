@@ -250,7 +250,7 @@ first fix didn't work, is in `DECISIONS.md` (24 Dec). These are single runs, and
 The first two runs were answered almost only by Gemini 3.5 Flash-Lite, the third by 3.5 (43 turns) and 3.1 Flash-Lite (15). When its daily free quota ran out, the backup models scored 8 / 9 on the
 hardest requests, also with 0 violations: "egg fried rice" passed 3 of 4 times on them.
 The live run on 25 Dec was made before "my usual", group orders and voice were added. All 40 were run again on localhost with them: **40 / 40, 0 violations**
-(`evals/results/final.md`), although the main model's free quota ran out halfway and three different models answered.
+(`evals/results/final.md`; after the last fixes twelve were repeated, 12 / 12), although the main model's free quota ran out halfway and three different models answered.
 On the way there, ten of the hardest were repeated (`evals/results/hardest.md`): 0 violations, 9 / 10 at first, and the tenth was a gap in the judge, which is now fixed. Repeating #6 also showed a real
 search bug ("Dosa Junction 7" found "Dosa Junction 97"); after the fix it passed 8 out of 8 (`evals/results/six.md`). The story is in `DECISIONS.md`.
 After the later changes on 24 Dec, the eight hardest passed again on the backup models (8 / 8, 0 violations, `evals/results/recheck.md`).
