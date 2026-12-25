@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { distanceKm, etaMinutes, travelMinutes } from "../src/lib/commerce/eta";
 import { checkDish, dietAllows } from "../src/lib/commerce/guardrails";
-import { allBlockedHint, blockedHint, cheapestByCuisine, filterCatalogue, listCuisines, nameOnlyHint, offersFor, noMatchHint, searchSchema, wordsToFilters } from "../src/lib/commerce/search";
+import { allBlockedHint, blockedHint, cheapestByCuisine, filterCatalogue, listCuisines, nameOnlyHint, offersFor, noMatchHint, searchSchema, searchTogether, splitDishes, wordsToFilters } from "../src/lib/commerce/search";
 import type { Dish, Restaurant } from "../src/lib/commerce/catalog";
 import { statusAt } from "../src/lib/commerce/simulator";
 import { CITIES } from "../src/lib/cities";
@@ -216,4 +216,26 @@ test("every offered price comes with a real, safe dish, so no model has to make 
     const dish = allDishes.find((d) => d.name === o.dish && d.price === o.from);
     assert.ok(dish && checkDish(profile, dish).length === 0, JSON.stringify(o));
   }
+});
+
+test("two dishes: only a restaurant that really has both, otherwise where each one is sold", () => {
+  const veg = { diet: "veg" as const, allergens: ["peanut"] };
+  const f = searchSchema.parse({});
+  const both = searchTogether(blrRestaurants, allDishes, veg, blr, f, ["idli", "vada"]);
+  assert.ok(both.count > 0 && !both.separate_orders);
+  for (const r of both.restaurants) assert.deepEqual(r.top_dishes.map((d) => allDishes.find((x) => x.id === d.id)!.restaurant_id), r.top_dishes.map(() => r.id));
+
+  const apart = searchTogether(blrRestaurants, allDishes, veg, blr, f, ["masala dosa", "gulab jamun"]);
+  assert.equal(apart.count, 0);
+  assert.match(apart.hint!, /Never say that one does/);
+  for (const o of apart.separate_orders!) {
+    const dish = allDishes.find((d) => d.id === o.dish_id)!;
+    assert.equal(blrRestaurants.find((r) => r.id === dish.restaurant_id)!.name, o.restaurant);
+    assert.deepEqual(checkDish(veg, dish), []);
+  }
+  const blocked = searchTogether(blrRestaurants, allDishes, veg, blr, f, ["masala dosa", "peanut chikki"]);
+  assert.equal(blocked.separate_orders![1].dish_id, undefined, "a blocked dish is never offered");
+  assert.deepEqual(splitDishes("masala dosa and gulab jamun"), ["masala dosa", "gulab jamun"]);
+  assert.deepEqual(splitDishes("dosa, vada & idli"), ["dosa", "vada", "idli"]);
+  assert.deepEqual(splitDishes("sandwich"), ["sandwich"]);
 });

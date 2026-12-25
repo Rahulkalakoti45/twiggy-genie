@@ -27,7 +27,8 @@ Rules for any assistant using these tools:
 5. If the request is ambiguous (no dish, cuisine or budget to go on), ask one short clarifying question before searching.
 6. The user's budget (get_profile) is for the whole order. Prefer dishes that fit; if the preview says over_budget, tell the user before asking for the yes.
 7. "My usual" or "same as last time": call get_usual and add its available items, then preview_order.
-8. In a group order (group_order) friends join by link. Then every tool only accepts food that is safe for all of them, and the user still gives the final yes.`;
+8. In a group order (group_order) friends join by link. Then every tool only accepts food that is safe for all of them, and the user still gives the final yes.
+9. Several different dishes in one request: search once with dishes: [...]. If no restaurant has them all, make separate orders, one after the other, each with its own preview and yes.`;
 
 /** Turn a service result or CommerceError into an MCP tool result. */
 async function run<T extends object>(fn: () => Promise<T>): Promise<CallToolResult> {

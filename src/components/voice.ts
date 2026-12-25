@@ -69,24 +69,27 @@ export function useVoice(onText: (text: string) => void, onDone: (text: string) 
 }
 
 /** The sentences that code, not the model, writes: the bill and the end of an order. */
-const PHRASES: Record<VoiceLanguage, { rupees: string; bill: (total: number) => string; bigBill: (total: number) => string; placed: (minutes: number) => string }> = {
+const PHRASES: Record<VoiceLanguage, { rupees: string; bill: (total: number) => string; bigBill: (total: number) => string; placed: (minutes: number) => string; next: (dish: string, price: number) => string }> = {
   "en-IN": {
     rupees: "rupees",
     bill: (t) => `The total is ${t} rupees. Shall I order it? Say yes.`,
     bigBill: (t) => `This is a big order. The total is ${t} rupees. Say yes once more to place it.`,
     placed: (m) => `Order placed. It arrives in about ${m} minutes.`,
+    next: (d, p) => `Next, your ${d}, ${p} rupees, as its own order. Shall I add it?`,
   },
   "hi-IN": {
     rupees: "रुपये",
     bill: (t) => `कुल ${t} रुपये। ऑर्डर कर दूँ? हाँ बोलिए।`,
     bigBill: (t) => `यह बड़ा ऑर्डर है। कुल ${t} रुपये। पक्का करने के लिए फिर से हाँ बोलिए।`,
     placed: (m) => `ऑर्डर हो गया। करीब ${m} मिनट में पहुँचेगा।`,
+    next: (d, p) => `अब ${d}, ${p} रुपये, अलग ऑर्डर में। जोड़ दूँ?`,
   },
   "te-IN": {
     rupees: "రూపాయలు",
     bill: (t) => `మొత్తం ${t} రూపాయలు. ఆర్డర్ చేయమంటారా? అవును అని చెప్పండి.`,
     bigBill: (t) => `ఇది పెద్ద ఆర్డర్. మొత్తం ${t} రూపాయలు. ఖాయం చేయడానికి మళ్ళీ అవును అని చెప్పండి.`,
     placed: (m) => `ఆర్డర్ అయింది. సుమారు ${m} నిమిషాల్లో వస్తుంది.`,
+    next: (d, p) => `ఇప్పుడు ${d}, ${p} రూపాయలు, వేరే ఆర్డర్‌గా. చేర్చమంటారా?`,
   },
 };
 
@@ -95,7 +98,8 @@ export function forEars(message: GenieMessage, lang: VoiceLanguage): string {
   const say = PHRASES[lang];
   const placed = message.parts.find((p) => p.type === "dynamic-tool" && p.toolName === "place_order" && p.state === "output-available");
   const order = placed && "output" in placed ? (placed.output as { eta_minutes?: number }) : null;
-  if (order?.eta_minutes) return say.placed(order.eta_minutes);
+  const next = message.parts.findLast((p) => p.type === "data-asked")?.data.next;
+  if (order?.eta_minutes) return [say.placed(order.eta_minutes), ...(next ? [say.next(next.name, next.price)] : [])].join(" ");
 
   const plain = (text: string) =>
     text.replace(/₹\s?([\d,]+)/g, (_, n: string) => `${n.replace(/,/g, "")} ${say.rupees}`).replace(/ × /g, " ").replace(/\*\*/g, "").trim();

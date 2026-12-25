@@ -183,6 +183,7 @@ export function forModel(tool: string, out: any): unknown {
       return {
         count: out.count,
         ...(out.hint && { hint: out.hint }),
+        ...(out.separate_orders && { separate_orders: out.separate_orders }),
         hidden_for_diet_or_allergens: out.excluded_dishes_for_your_profile,
         restaurants: out.restaurants.map((r: any) => ({ id: r.id, name: r.name, cuisine: r.cuisine, rating: r.rating, dishes: r.top_dishes.map(dish) })),
       };

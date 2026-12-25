@@ -5,6 +5,7 @@
 //   reconfirm_amount  first "yes" to a total above ₹2,000 → we ask again
 //   bill              "show me the bill" → preview, no LLM needed
 //   declined          "no", "cancel it" to a bill → nothing is ordered, the cart stays, no LLM needed
+//   next              "yes" to the second dish of a request that needed two orders → added and shown, no LLM needed
 //   usual             "my usual", "same as last time" → their past order, checked again, no LLM needed
 //   agent             everything else → the LLM works with the MCP tools, minus place_order
 import {
@@ -17,7 +18,7 @@ import { cuisinesFor } from "../commerce/search";
 import { eatersOf } from "../commerce/eaters";
 import { getUsual } from "../commerce/usual";
 import { HIGH_VALUE_THRESHOLD } from "../commerce/guardrails";
-import { currentPortions, decide, isErrorOutput, newlyStated, statedProfile, textOf, type CartView, type ConfirmRequest, type GenieMessage, type OrderView, type TurnMetadata } from "./gate";
+import { currentPortions, decide, isErrorOutput, newlyStated, NEXT_YES, statedProfile, stillToOrder, textOf, type CartView, type ConfirmRequest, type GenieMessage, type OrderView, type TurnMetadata } from "./gate";
 import { rupees } from "../money";
 import { replyLanguage } from "./intent";
 import { asksForYes, claimsAdded, matchingOptions, namedIn, namesIn, optionsFor } from "./options";
@@ -75,6 +76,8 @@ export function runTurn(input: TurnInput) {
 
         if (decision.kind === "reconfirm_amount") {
           askHighValue(writer, decision.confirm);
+        } else if (decision.kind === "enough") {
+          say(writer, "Okay, that's all then. Enjoy your food!");
         } else if (decision.kind === "declined") {
           const { question, options } = standardQuestion((await cuisinesFor(input.user, rules.stated)).offers.map((o) => o.cuisine));
           say(writer, "Okay, nothing was ordered. Your cart is still there if you change your mind.");
@@ -84,9 +87,14 @@ export function runTurn(input: TurnInput) {
           twiggy = await connectTwiggy(input.mcpUrl, input.token);
           if (decision.kind === "place") {
             placing = true;
-            await place(writer, twiggy, decision.confirm, rules, stats);
+            await place(writer, twiggy, input.history, decision.confirm, rules, stats);
           } else if (decision.kind === "bill") {
             const preview = await callAndShow(writer, twiggy, rules, stats, "preview_order", {});
+            if (isErrorOutput(preview)) say(writer, preview.error.message);
+            else showPreview(writer, preview);
+          } else if (decision.kind === "next") {
+            const added = await callAndShow(writer, twiggy, rules, stats, "add_to_cart", { dish_id: decision.dish.dish_id });
+            const preview = isErrorOutput(added) ? added : await callAndShow(writer, twiggy, rules, stats, "preview_order", {});
             if (isErrorOutput(preview)) say(writer, preview.error.message);
             else showPreview(writer, preview);
           } else if (decision.kind === "usual") {
@@ -266,7 +274,7 @@ function askHighValue(writer: Writer, confirm: ConfirmRequest) {
   writer.write({ type: "data-confirm", data: { ...confirm, stage: "high_value" } });
 }
 
-async function place(writer: Writer, twiggy: Twiggy, confirm: ConfirmRequest, rules: TurnRules, stats: TurnMetadata) {
+async function place(writer: Writer, twiggy: Twiggy, history: GenieMessage[], confirm: ConfirmRequest, rules: TurnRules, stats: TurnMetadata) {
   const order: any = await callAndShow(writer, twiggy, rules, stats, "place_order", {
     confirmation_id: confirm.confirmation_id,
     high_value_ack: confirm.stage === "high_value", // true only after the second yes
@@ -274,6 +282,12 @@ async function place(writer: Writer, twiggy: Twiggy, confirm: ConfirmRequest, ru
   if (!isErrorOutput(order)) {
     updatePanels(writer, { cart: await twiggy.call("view_cart") });
     say(writer, `Order placed. ${order.restaurant.name}, ${rupees(order.total)}, arriving in about ${order.eta_minutes} min. Ask me "where's my order?" any time.`);
+    const [next] = stillToOrder(history, order.items.map((i: any) => i.name));
+    if (next) {
+      const question = `Next, your ${next.name}: ${rupees(next.price)} from ${next.restaurant}, as its own order. Shall I add it?`;
+      say(writer, question);
+      writer.write({ type: "data-asked", data: { question, options: [`${NEXT_YES}${next.name}`, "No, that's all"], next } });
+    }
     return;
   }
   if (order.error.code === "CONFIRMATION_USED") {

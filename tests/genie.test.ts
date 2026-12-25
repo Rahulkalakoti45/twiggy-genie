@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type { LanguageModelV4 } from "@ai-sdk/provider";
 import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
-import { currentPortions, decide, newlyStated, statedProfile, type ConfirmRequest, type GenieMessage } from "../src/lib/genie/gate";
+import { currentPortions, decide, newlyStated, statedProfile, stillToOrder, type ConfirmRequest, type GenieMessage } from "../src/lib/genie/gate";
 import { isBareReference, isVague, isYes, replyLanguage, statedAllergens, statedDiet, statedLimit, statedPortions, wantsCancel } from "../src/lib/genie/intent";
 import { configuredModels, rateLimitWait, withFallback } from "../src/lib/genie/models";
 import { asksForYes, claimsAdded, matchingOptions, namesIn, optionsFor } from "../src/lib/genie/options";
@@ -391,4 +391,19 @@ test("'cancel it' to a bill needs no AI, and is never mistaken for a yes", () =>
 test("a reply that offers to confirm brings the bill as well", () => {
   assert.ok(asksForYes("Your order isn’t placed yet, just a preview. Let me know if you’d like to confirm it."));
   assert.ok(!asksForYes("Your order was confirmed by the restaurant."));
+});
+
+test("after the first of two separate orders, Genie knows what is left, and a yes adds it", () => {
+  const dish = (dish_id: string, name: string, restaurant: string) => ({ wanted: name, dish_id, name, price: 148, restaurant });
+  const tool = (toolName: string, output: object): GenieMessage => ({ id: toolName, role: "assistant", parts: [{ type: "dynamic-tool", toolCallId: toolName, toolName, state: "output-available", input: {}, output }] });
+  const search = tool("search_restaurants", { separate_orders: [dish("D1", "Masala Dosa (Large)", "Sweet Corner 85"), dish("D2", "Gulab Jamun", "Dosa Junction 7"), { wanted: "chikki" }] });
+  const left = stillToOrder([user("dosa and jamun"), search], ["Masala Dosa"]);
+  assert.deepEqual(left.map((d) => d.dish_id), ["D2"]);
+  assert.deepEqual(stillToOrder([search, tool("place_order", { items: [{ name: "Masala Dosa" }] })], ["Gulab Jamun"]), [], "both ordered");
+  assert.deepEqual(stillToOrder([search], ["Pav Bhaji"]), [], "the user ordered something else");
+
+  const asked: GenieMessage[] = [{ id: "q", role: "assistant", parts: [{ type: "data-asked", data: { question: "Next?", next: left[0] } }] }];
+  for (const t of ["yes", "haan", "sare", "Yes, add Gulab Jamun"]) assert.equal(decide(asked, t, true).kind, "next", t);
+  for (const t of ["No, that's all", "no", "vaddu"]) assert.equal(decide(asked, t, true).kind, "enough", t);
+  assert.equal(decide(asked, "no, a brownie instead", true).kind, "agent");
 });

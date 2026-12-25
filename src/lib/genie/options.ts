@@ -39,7 +39,7 @@ export function matchingOptions(question: string, options: string[], known: stri
 /** GPT-OSS writes "Dosa Junction 7" with a special narrow space, which looks the same but doesn't match. */
 export const plainSpaces = (text: string) => text.replace(/[\u00a0\u2000-\u200a\u202f]/g, " ").replace(/[\u2010\u2011]/g, "-");
 
-const withoutSize = (name: string) => name.replace(/ \([^)]*\)$/, "");
+export const withoutSize = (name: string) => name.replace(/ \([^)]*\)$/, "");
 
 /** Which of these real names the text mentions, in the order it mentions them. */
 export function namedIn(text: string, known: string[]): string[] {

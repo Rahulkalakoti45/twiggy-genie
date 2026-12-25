@@ -45,6 +45,9 @@ export const searchOut = z.object({
       top_dishes: z.array(dishOut).describe("Best-rated matching dishes, already safe for the user's diet and allergens"),
     }),
   ),
+  separate_orders: z.array(z.object({
+    wanted: z.string(), dish_id: z.string().optional(), name: z.string().optional(), price: z.number().optional(), eta_minutes: z.number().optional(), restaurant: z.string().optional(),
+  })).optional().describe("Only if no restaurant has all the dishes: where each is sold. One order per restaurant"),
   hint: z.string().optional().describe("Only when nothing matched: what to do next"),
   excluded_dishes_for_your_profile: z.number().describe("dishes hidden because they break the user's diet or allergens"),
   excluded_because: z.record(z.string(), z.number()).describe('how many of those per reason, e.g. {"peanut": 13, "diet": 24}. A dish can have several reasons'),

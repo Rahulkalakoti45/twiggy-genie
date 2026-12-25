@@ -372,3 +372,8 @@ The larger Gemini Flash models didn't answer within 12 seconds and were left out
 **"I clicked and the link is gone."** On the live site I opened a group order: the window closed, and the link was at the bottom of the side panel, out of
 sight. All tests had passed, because the link was there. Now the window itself shows the link, the group comes first in the side panel, and the
 button stays as "Show group link".
+
+**"Dosa Junction 7 serves both." It didn't.** I asked for a masala dosa and a gulab jamun. In the dataset every restaurant sells one cuisine, so nobody has
+both. Search only said that nothing matches the pair, so the model searched each dish alone, promised a restaurant with both, and took it back two messages
+later. The evals never ask for two different dishes, so they couldn't show it. Now search takes several `dishes` and answers the real question: who has
+them all, or where each one is sold (`searchTogether`). After the first order, code offers the second (`stillToOrder`), so nobody has to ask twice.

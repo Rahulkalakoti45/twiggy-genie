@@ -17,7 +17,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 
 function searchSummary(input: any) {
   const bits = [
-    input.query && `“${input.query}”`, input.cuisine, input.min_spice >= 3 && "spicy", input.max_spice <= 2 && "mild",
+    input.dishes ? input.dishes.map((d: string) => `“${d}”`).join(" and ") : input.query && `“${input.query}”`, input.cuisine, input.min_spice >= 3 && "spicy", input.max_spice <= 2 && "mild",
     input.max_price && `up to ${rupees(input.max_price)}`, input.max_eta_minutes && `within ${input.max_eta_minutes} min`,
   ].filter(Boolean);
   return bits.join(", ") || "everything nearby";
@@ -26,7 +26,7 @@ function searchSummary(input: any) {
 /** One plain sentence per tool call. The raw input and output are one click away. */
 function describe(tool: string, input: any, out: any): string {
   switch (tool) {
-    case "search_restaurants": return `Searched ${searchSummary(input)}${out ? `: ${plural(out.count, "restaurant")}` : ""}`;
+    case "search_restaurants": return `Searched ${searchSummary(input)}${!out ? "" : out.separate_orders ? ": sold by different restaurants" : `: ${plural(out.count, "restaurant")}`}`;
     case "get_menu": return out ? `Read the menu of ${out.restaurant.name}` : "Reading a menu";
     case "add_to_cart": return out ? `Added ${out.added.name} to the cart` : "Adding to the cart";
     case "update_cart_item": return input.quantity === 0 ? "Removed a dish from the cart" : `Changed a quantity to ${input.quantity}`;

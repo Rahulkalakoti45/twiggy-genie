@@ -122,6 +122,12 @@ async function main() {
   const preflight = await fetch(`${BASE}/mcp`, { method: "OPTIONS" });
   check("browser clients are allowed (CORS)", preflight.headers.get("access-control-allow-origin") === "*");
 
+  console.log("several dishes in one request");
+  const pair = await call(nuts, "search_restaurants", { dishes: ["idli", "vada"] });
+  check("a restaurant that has both", pair.ok && pair.data.count > 0 && !pair.data.separate_orders, pair.data);
+  const apart = await call(nuts, "search_restaurants", { query: "masala dosa and gulab jamun" });
+  check("nobody has both → where each one is sold, not a guess", apart.ok && apart.data.count === 0 && apart.data.separate_orders?.length === 2 && apart.data.separate_orders.every((o: Json) => o.dish_id), apart.data);
+
   console.log("past orders and groups");
   const none = await call(inj, "get_usual");
   check("get_usual without orders says so", none.ok && none.data.found === false, none.data);

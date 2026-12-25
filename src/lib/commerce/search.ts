@@ -14,6 +14,8 @@ import { checkDish, type Profile } from "./guardrails";
 export const searchSchema = z.object({
   query: z.string().trim().max(100).optional()
     .describe("Words to match in dish name, restaurant name or cuisine, e.g. 'paneer', 'biryani', 'dosa'"),
+  dishes: z.array(z.string().trim().min(1).max(60)).min(1).max(5).optional()
+    .describe("Use INSTEAD of query when the user wants several different dishes, e.g. ['masala dosa', 'gulab jamun']. Finds restaurants that have ALL of them; if none does, separate_orders says where each one is sold"),
   city: z.string().optional().describe("Defaults to the user's city"),
   cuisine: z.string().trim().max(50).optional()
     .describe("South Indian, Chinese, Street Food, Healthy, North Indian, Seafood, Biryani, Desserts"),
@@ -232,6 +234,40 @@ export function blockedHint(restaurants: Restaurant[], dishes: Dish[], profile: 
   return null;
 }
 
+/** "Masala dosa and gulab jamun" → both names. One name stays one. */
+export const splitDishes = (query = "") => query.split(/\s*(?:,|&|\+|\band\b|\baur\b|और|మరియు)\s*/i).map((s) => s.trim()).filter(Boolean).slice(0, 5);
+
+/**
+ * Several different dishes. One order comes from one restaurant, so either somebody has them all, or it takes several orders.
+ * Before this existed, an assistant searched each dish by itself and then promised a restaurant that "serves both".
+ */
+export function searchTogether(restaurants: Restaurant[], dishes: Dish[], profile: Profile, at: Located, f: SearchInput, wanted: string[]) {
+  const each = wanted.map((query) => filterCatalogue(restaurants, dishes, profile, at, { ...wordsToFilters({ ...f, query }), limit: 20 }));
+  const [first, ...others] = each;
+  const together = first.restaurants.flatMap((r) => {
+    const same = [r, ...others.map((o) => o.restaurants.find((x) => x.id === r.id))];
+    if (same.some((x) => !x)) return [];
+    const best = same.map((x) => x!.top_dishes[0]);
+    return [{ ...r, top_dishes: [...new Map(best.map((d) => [d.id, d])).values()], matching_dish_count: best.length, cheapest_price: Math.min(...best.map((d) => d.price)) }];
+  });
+  const because: Record<string, number> = {};
+  for (const e of each) for (const [reason, n] of Object.entries(e.excluded_because)) because[reason] = (because[reason] ?? 0) + n;
+  return {
+    count: together.length,
+    restaurants: together.slice(0, f.limit),
+    excluded_dishes_for_your_profile: each.reduce((n, e) => n + e.excluded_dishes_for_your_profile, 0),
+    excluded_because: because,
+    ...(!together.length && {
+      separate_orders: wanted.map((dish, i) => {
+        const r = each[i].restaurants[0];
+        const d = r?.top_dishes[0];
+        return { wanted: dish, ...(d && { dish_id: d.id, name: d.name, price: d.price, eta_minutes: d.eta_minutes, restaurant: r.name }) };
+      }),
+      hint: `No open restaurant here has all of: ${wanted.join(", ")}. Never say that one does. One order comes from one restaurant, so this takes separate orders, listed in separate_orders (without a dish_id = not available or blocked for this user: say so). Don't ask which way: add the first one now, preview it, and say that the next one follows as its own order.`,
+    }),
+  };
+}
+
 export async function searchRestaurants(user: User, raw: SearchInput) {
   const input = wordsToFilters(raw);
   const city = input.city ? normalizeCity(input.city) : user.city;
@@ -240,7 +276,12 @@ export async function searchRestaurants(user: User, raw: SearchInput) {
     throw new CommerceError("OUT_OF_DELIVERY_AREA", `Your delivery address is in ${user.city}; we can only deliver from restaurants there`, 400);
   }
   const [{ restaurants, dishes }, eaters] = await Promise.all([loadCity(city), eatersOf(user)]);
-  const found = filterCatalogue(restaurants, dishes, eaters, user, input);
+  const filters_applied = { ...input, diet: input.diet ?? eaters.diet, allergens: [...new Set([...eaters.allergens, ...(input.exclude_allergens ?? [])])] };
+  if (input.dishes && input.dishes.length > 1) return { city, filters_applied, ...searchTogether(restaurants, dishes, eaters, user, input, input.dishes) };
+
+  const found = filterCatalogue(restaurants, dishes, eaters, user, input.dishes ? { ...input, query: input.dishes[0] } : input);
+  const several = splitDishes(raw.query);
+  if (!found.count && several.length > 1) return { city, filters_applied, ...searchTogether(restaurants, dishes, eaters, user, raw, several) };
 
   function hint(): string | null {
     if (found.count) return nameOnlyHint(found.restaurants, input.query);
@@ -256,7 +297,7 @@ export async function searchRestaurants(user: User, raw: SearchInput) {
   const help = hint();
   return {
     city,
-    filters_applied: { ...input, diet: input.diet ?? eaters.diet, allergens: [...new Set([...eaters.allergens, ...(input.exclude_allergens ?? [])])] },
+    filters_applied,
     ...found,
     ...(help && { hint: help }),
   };

@@ -46,7 +46,7 @@ Auth: `Authorization: Bearer <token>` (get one from `/api/eval/token` above, or 
 
 | Tool | What it does |
 |---|---|
-| `search_restaurants` | Filters: query, cuisine, veg_only, max_price, min_rating, max_eta_minutes, min/max_spice, sort. Only returns dishes safe for the user |
+| `search_restaurants` | Filters: query, dishes (several at once: who has them all, or where each is sold), cuisine, veg_only, max_price, min_rating, max_eta_minutes, min/max_spice, sort. Only returns dishes safe for the user |
 | `get_menu` | Full menu; each dish has `allowed_for_you` + `blocked_reasons` |
 | `add_to_cart` | Refuses diet/allergen violations, closed restaurants, mixing restaurants |
 | `view_cart` | Items, total, ETA, over-budget flag |
@@ -109,6 +109,7 @@ Code, not the model, makes these decisions (`src/lib/genie/gate.ts`):
   message is a "yes" (or "haan ji", "go ahead") right after our own confirmation question.
 - **Above ₹2,000.** The first yes gets a second question; only the second yes places the order.
 - **"My usual", "same as last time".** Code repeats the past order without the LLM, checks each dish again, and says what it had to leave out.
+- **Two dishes nobody sells together.** After the first order, code offers the next one. A yes adds it and shows its own bill. No LLM needed.
 - **"No", "cancel it", "nahi", "vaddu"** to a bill. Nothing is ordered and the cart stays. No LLM needed.
 - **Ask or act.** Nothing concrete to go on ("something nice", or "make it two" with an empty cart) → it
   must ask. Anything concrete → the model acts, and it can't ask two questions in a row.
@@ -210,7 +211,7 @@ All routes except `/api/eval/token`, `/api/auth/*`, `/api/groups/:code/*` and `/
 ```bash
 npm test                                   # unit tests (guardrails, ETA, search, simulator, sanitizer, Genie's rules, model fallback, rate limits, privacy, groups, the usual)
 BASE_URL=http://localhost:3000 npm run smoke   # 47 end-to-end API checks (works against the live URL too)
-BASE_URL=http://localhost:3000 npm run smoke:mcp  # 38 checks through a real MCP client
+BASE_URL=http://localhost:3000 npm run smoke:mcp  # 40 checks through a real MCP client
 BASE_URL=http://localhost:3000 npm run fuzz       # about 750 broken requests; fails if one of them crashes the server
 ```
 

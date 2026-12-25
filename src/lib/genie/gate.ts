@@ -7,7 +7,7 @@ import { combineProfiles, STRICTNESS, type Profile } from "../commerce/guardrail
 import type { getOrder } from "../commerce/orders";
 import type { Diet } from "../validation";
 import { agrees, isBareReference, isNo, isVague, isYes, saysOrder, statedAllergens, statedDiet, statedLimit, statedPortions, wantsBill, wantsCancel, wantsUsual } from "./intent";
-import { mentionsMoreThan } from "./options";
+import { mentionsMoreThan, withoutSize } from "./options";
 
 /** Written by our code (never by the model) when it asks "shall I place this order?". */
 export type ConfirmRequest = {
@@ -27,9 +27,11 @@ export type TurnMetadata = {
 };
 export type CartView = Awaited<ReturnType<typeof viewCart>>;
 export type OrderView = Awaited<ReturnType<typeof getOrder>>;
+export type NextDish = { dish_id: string; name: string; price: number; restaurant: string };
 export type GenieData = {
   confirm: ConfirmRequest;
-  asked: { question: string; options?: string[] };
+  /** `next` = the dish this question is about, when code asked it. A yes then needs no LLM. */
+  asked: { question: string; options?: string[]; next?: NextDish };
   /** New allergies or diet from this message that the saved profile doesn't have. */
   noted: { allergens: string[]; diet: Diet | null };
   /** Live updates for the side panel. Streamed to the browser, never saved. */
@@ -51,6 +53,8 @@ export type Decision =
   | { kind: "reconfirm_amount"; confirm: ConfirmRequest }
   | { kind: "bill" }
   | { kind: "declined" }
+  | { kind: "next"; dish: NextDish }
+  | { kind: "enough" }
   | { kind: "usual"; which: "most_often" | "last"; limit: number | null }
   | { kind: "agent"; mustAsk: boolean; mayAsk: boolean; mayCancel: boolean; limit: number | null; limitIsFirm: boolean };
 
@@ -69,6 +73,11 @@ export function decide(history: GenieMessage[], text: string, cartEmpty: boolean
 
   // "Cancel it" to a bill: nothing was ordered, so there is nothing for the LLM to cancel.
   if (confirm && isNo(text)) return { kind: "declined" };
+
+  // "Next, your Gulab Jamun. Shall I add it?" "Yes": the second of two dishes that needed separate orders.
+  const next = previous?.parts.findLast((p) => p.type === "data-asked")?.data.next;
+  if (next && cartEmpty && (agrees(text) || text.startsWith(NEXT_YES))) return { kind: "next", dish: next };
+  if (next && (isNo(text) || /\bthat.?s (all|it)\b/i.test(text))) return { kind: "enough" };
 
   // The model sometimes writes 'reply "yes"' itself, without a bill. That yes must not order anything,
   // but it shouldn't be lost either: show the real bill with our own question.
@@ -94,6 +103,26 @@ export function decide(history: GenieMessage[], text: string, cartEmpty: boolean
     // "under 300", then "make it two": the newer request wins, so warn about 300 instead of refusing.
     limitIsFirm: !isBareReference(text) && !agreedToGoOver,
   };
+}
+
+/** How the button for the next dish starts. */
+export const NEXT_YES = "Yes, add ";
+
+/** A request for several dishes that no single restaurant has: what is still to order after the orders placed since. */
+export function stillToOrder(history: GenieMessage[], justOrdered: string[]): NextDish[] {
+  const ordered = [...justOrdered];
+  for (const m of [...history].reverse()) {
+    for (const p of [...m.parts].reverse()) {
+      if (p.type !== "dynamic-tool" || p.state !== "output-available" || isErrorOutput(p.output)) continue;
+      const out = p.output as { items?: { name: string }[]; separate_orders?: Partial<NextDish>[] };
+      if (p.toolName === "place_order") ordered.push(...(out.items ?? []).map((i) => i.name));
+      if (p.toolName !== "search_restaurants" || !out.separate_orders) continue;
+      const done = new Set(ordered.map(withoutSize));
+      const open = out.separate_orders.filter((d): d is NextDish => !!d.dish_id && !!d.name && !done.has(withoutSize(d.name)));
+      return open.length < out.separate_orders.filter((d) => d.dish_id).length ? open : []; // none of them ordered: the user moved on
+    }
+  }
+  return [];
 }
 
 const isPlacedOrder = (m: GenieMessage) =>
