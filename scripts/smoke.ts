@@ -40,6 +40,9 @@ async function main() {
   const B = await evalToken({ diet: "nonveg", allergens: [], city: "Bengaluru", budget: 500 });
   check("no token → 401", (await call("GET", "/api/cart")).status === 401);
 
+  check("a broken login cookie → 401, not a crash", (await fetch(`${BASE}/api/me`, { headers: { cookie: "tg_session=%E0%A4%A" } })).status === 401);
+  check("a null character → 400, not a crash", (await call("POST", "/api/cart/items", A, { dish_id: "\u0000" })).json?.error?.code === "INVALID_TEXT");
+
   console.log("search");
   const s = await call("GET", "/api/restaurants?min_spice=3&max_price=300&max_eta_minutes=30&limit=20", A);
   const dishes = (s.json?.restaurants ?? []).flatMap((r: Json) => r.top_dishes);

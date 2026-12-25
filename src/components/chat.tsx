@@ -8,6 +8,7 @@ import { readableError, rupees } from "./api";
 import { DishArt, tintOf } from "./dish-art";
 import { Cooking } from "./moments";
 import { Message, type MessageActions } from "./message";
+import { forEars, useVoice, type VoiceLanguage } from "./voice";
 
 /** Best first. The first four whose cuisine this user can really order are shown. */
 const IDEAS: { text: string; dish: string; cuisine?: string }[] = [
@@ -60,6 +61,18 @@ export function Chat({ cuisines, usual, conversation, outboxRef, onBusy, onData,
     void sendMessage({ text: text.trim() });
   }
 
+  // Spoken question → spoken answer. Typed question → silence.
+  const spoken = useRef(false);
+  const [language, setLanguage] = useState<VoiceLanguage>("en-IN");
+  const voice = useVoice(setDraft, (text) => { spoken.current = true; send(text); });
+  const { speak } = voice;
+  useEffect(() => {
+    const last = messages.at(-1);
+    if (busy || !spoken.current || last?.role !== "assistant") return;
+    spoken.current = false;
+    speak(forEars(last, language));
+  }, [busy, messages, speak, language]);
+
   // Something typed on the opening page becomes the first message. The timer matters: useChat cancels
   // its request when unmounted, and React's development mode mounts everything twice.
   useEffect(() => {
@@ -73,7 +86,7 @@ export function Chat({ cuisines, usual, conversation, outboxRef, onBusy, onData,
   }, [sendMessage]);
   useEffect(() => { onBusy(busy); }, [busy, onBusy]);
   useEffect(() => { outboxRef.current = send; });
-  useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [messages, status]);
+  useEffect(() => { if (messages.length) end.current?.scrollIntoView({ block: "end" }); }, [messages, status]);
 
   const ideas = IDEAS.filter((idea) => !idea.cuisine || cuisines.includes(idea.cuisine)).map(({ text, dish }) => ({ text, dish, label: text }));
   if (usual) ideas.unshift({ text: "My usual, please", dish: usual.dish, label: `${usual.times > 1 ? "Your usual" : "Order again"}: ${usual.dish}, ${rupees(usual.total)}` });
@@ -109,12 +122,30 @@ export function Chat({ cuisines, usual, conversation, outboxRef, onBusy, onData,
       {/* The same gutter as the messages above, so both line up when the scrollbar takes space. */}
       <div className="overflow-y-hidden px-4 pt-2 pb-4 [scrollbar-gutter:stable] sm:px-8">
         <form onSubmit={(e) => { e.preventDefault(); send(draft); }} className="mx-auto flex max-w-3xl items-end gap-2">
-          <textarea ref={input} value={draft} rows={1} maxLength={1000} aria-label="Message Genie" placeholder="English, Hindi or Hinglish"
+          {voice.supported && (
+            <div className="relative shrink-0">
+              <button type="button" onClick={() => (voice.listening ? voice.stop() : voice.listen(language))} disabled={busy} aria-pressed={voice.listening}
+                aria-label={voice.listening ? "Stop listening" : "Speak your order"} className={`grid size-14 place-items-center rounded-2xl text-ink transition-colors ${voice.listening ? "listening bg-accent text-white" : "bg-haldi hover:bg-ink hover:text-white"}`}>
+                <svg viewBox="0 0 24 24" className="size-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><rect x="9" y="2.5" width="6" height="12" rx="3" fill="currentColor" /><path d="M5 11.5a7 7 0 0 0 14 0M12 18.5V22M8.5 22h7" /></svg>
+              </button>
+            </div>
+          )}
+          <textarea ref={input} value={draft} rows={1} maxLength={1000} aria-label="Message Genie" placeholder={voice.listening ? "Listening…" : voice.supported ? "Type or speak" : "English, Hindi or Hinglish"}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(draft); } }}
             className="field field-sizing-content max-h-40 min-h-14 resize-none rounded-2xl border-2 border-ink/25 py-3.5 text-lg focus:border-ink" />
           <button disabled={busy || !draft.trim()} className="btn btn-main h-14 rounded-2xl px-6 text-lg">Send</button>
         </form>
+        {voice.supported && (
+          <div className="mx-auto mt-2 flex max-w-3xl flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+            <span role="group" aria-label="Voice language" className="flex gap-3">
+              {([["en-IN", "Speak English or Hinglish"], ["hi-IN", "हिंदी में बोलें"]] as const).map(([code, label]) => (
+                <button key={code} type="button" aria-pressed={language === code} onClick={() => setLanguage(code)} className={language === code ? "font-semibold underline decoration-2 underline-offset-4" : "text-muted hover:text-ink"}>{label}</button>
+              ))}
+            </span>
+            {voice.problem && <span role="alert" className="font-semibold text-chilli">{voice.problem}</span>}
+          </div>
+        )}
       </div>
     </section>
   );

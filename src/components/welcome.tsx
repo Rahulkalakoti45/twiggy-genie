@@ -156,6 +156,7 @@ export function Welcome() {
               </div>
             ))}
           </dl>
+          <Link href="/break-it" className="btn btn-main mt-8 px-6 py-3.5 text-lg">Try to break it yourself</Link>
         </div>
       </section>
 

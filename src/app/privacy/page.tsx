@@ -20,6 +20,7 @@ const SECTIONS: [string, string[]][] = [
     "The site runs on Vercel and the database on Neon. If you connect your own AI, it can see your profile, cart and orders. We don’t sell data, and there are no ads and no analytics.",
     "Everybody with a group link sees the names, diets, allergies and dishes of that group, but not the address. The AI company gets only the combined diet and allergies, never the friends’ names. Your own AI, if you connect one, can see them.",
   ]],
+  ["Speaking to Genie", ["If you use the microphone, your browser turns your voice into text. Chrome and Safari may send the sound to Google or Apple for that. We only get the text."]],
   ["Cookies", ["One cookie keeps you logged in for 30 days. In a group order, another one remembers for two days which friend you are. There are no tracking cookies, so there is no cookie banner."]],
   ["Delete your data", ["Click your diet at the top of the chat, then “Delete my account”. It removes your profile, cart, orders and chats from our database at once and can’t be undone. It works for guests too."]],
 ];

@@ -92,6 +92,12 @@ allergy that arrives at the same moment.
 `group_picks` points to the cart line with `ON DELETE CASCADE`: when a dish leaves the cart, who picked it goes too. `splitBill` then gives each
 friend what they picked and the host the rest, so the shares always add up to the bill.
 
+## Proof, not promises
+
+`/break-it` runs eight attacks from the visitor's browser against the real `/mcp`, as an assistant that ignores every rule: invented id, changed cart, one yes
+used three times at once, a dish with an allergen, a restaurant description with a hidden command, a stranger's id, a hidden big total, a friend's late allergy.
+An attack counts as blocked only if the server's own answer says so. If one got through, the page would show it.
+
 ## Data model
 
 ```mermaid

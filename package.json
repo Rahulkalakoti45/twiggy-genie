@@ -13,6 +13,7 @@
     "test": "tsx --test tests/*.test.ts",
     "smoke": "tsx scripts/smoke.ts",
     "smoke:mcp": "tsx scripts/mcp-smoke.ts",
+    "fuzz": "tsx scripts/fuzz.ts",
     "chat": "tsx scripts/chat.ts",
     "eval": "tsx evals/run.ts",
     "eval:show": "tsx evals/show.ts",

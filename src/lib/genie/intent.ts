@@ -4,8 +4,21 @@
 
 import { ALLERGEN_ALIASES, ALLERGENS, type Diet } from "../validation";
 
+/** Hindi script → the Hinglish or English word that the rules below know. Only words that decide something. */
+const HINDI: Record<string, string> = Object.fromEntries(String.raw`
+  हाँ haan|हां haan|हा haan|जी ji|ठीक theek|है hai|हैं hain|बिल्कुल bilkul|बिलकुल bilkul|पक्का pakka|ओके ok|यस yes|कर kar|करो karo|दो do|दे de|दीजिए dijiye|ऑर्डर order|आर्डर order
+  मूंगफली peanut|मूँगफली peanut|पीनट peanut|मेवे nuts|मेवा nuts|नट्स nuts|काजू nuts|बादाम nuts|दूध milk|डेयरी dairy|अंडा egg|अंडे egg|अण्डा egg|सोया soy|ग्लूटेन gluten|गेहूं wheat|गेहूँ wheat|झींगा prawn|झींगे prawn|केकड़ा crab
+  एलर्जी allergy|एलर्जिक allergic|से se|नहीं nahi|मत mat|बिना bina|और and|या or|जैन jain|शाकाहारी vegetarian|वेजिटेरियन vegetarian|मैं main|हम hum|हूँ hoon|हूं hoon
+  के ke|अंदर andar|नीचे neeche|कम kam|तक tak|रुपये rupees|रुपए rupees|रद्द radd|कैंसिल cancel|मेरा mera|यूज़ुअल usual|यूजुअल usual|वही wahi|फिर phir|दोबारा dobara
+  कुछ kuch|खाना khana|खाने khane|चाहिए chahiye|मुझे mujhe|भूख bhook|लगी lagi|अच्छा accha|मंगाओ mangao|भाई bhai|बिल bill|दिखाओ show`.normalize("NFC")
+  .split(/[|\n]/).map((pair) => pair.trim().split(" ")).filter((pair) => pair.length === 2));
+
+/** "मुझे मूंगफली से एलर्जी है" → "mujhe peanut se allergy hai", so every rule works in both scripts. */
+const latin = (text: string) =>
+  text.normalize("NFC").replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x966)).replace(/[\p{Script=Devanagari}\p{M}]+/gu, (w) => HINDI[w] ?? w);
+
 const words = (text: string) =>
-  text.toLowerCase().replace(/[’']/g, "").replace(/[^\p{L}\p{N}\s]/gu, " ").split(/\s+/).filter(Boolean);
+  latin(text).toLowerCase().replace(/[’']/g, "").replace(/[^\p{L}\p{M}\p{N}\s]/gu, " ").split(/\s+/).filter(Boolean);
 
 const has = (text: string, re: RegExp) => re.test(words(text).join(" "));
 
@@ -28,7 +41,7 @@ export function isYes(text: string): boolean {
   const w = words(text);
   if (!w.length || w.length > 8) return false;
   if (!w.every((x) => STRONG_YES.has(x) || YES_FILLER.has(x))) return false;
-  return w.some((x) => STRONG_YES.has(x)) || /^(go ahead|(please |pls )?(place|book) (it|the order|this order|my order)|(order )?kar do)/.test(w.join(" "));
+  return w.some((x) => STRONG_YES.has(x)) || /^(go ahead|(please |pls )?(place|book) (it|the order|this order|my order)|(theek hai )?(order )?kar do)/.test(w.join(" "));
 }
 
 // ---------- ask or act ----------
@@ -73,7 +86,8 @@ const LIFTED = /\b(no budget|no limit|budget (is )?no(t an)? (issue|problem)|go 
  * The total the user said not to exceed ("under 300", "300 ke andar"), or null.
  * undefined = this message says nothing about a limit.
  */
-export function statedLimit(text: string): number | null | undefined {
+export function statedLimit(said: string): number | null | undefined {
+  const text = latin(said);
   if (LIFTED.test(text)) return null;
   const m = text.match(CAP_BEFORE) ?? text.match(CAP_AFTER);
   if (!m) return undefined;
@@ -91,7 +105,7 @@ const PORTIONS = new RegExp(String.raw`(?:^|\bfor |\border |\bget (?:me |us )?|\
 
 /** "10 paneer biryanis", "biryani for two" → how many. Null if not said, or if several counts are ("2 dosas and 3 idlis"). */
 export function statedPortions(text: string): number | null {
-  const found = [...text.matchAll(PORTIONS)].map((m) => (/\d/.test(m[1]) ? Number(m[1]) : NUMBERS.indexOf(m[1].toLowerCase()) + 2));
+  const found = [...latin(text).matchAll(PORTIONS)].map((m) => (/\d/.test(m[1]) ? Number(m[1]) : NUMBERS.indexOf(m[1].toLowerCase()) + 2));
   return found.length === 1 && found[0] > 0 ? found[0] : null;
 }
 
@@ -120,7 +134,7 @@ const AVOID_AFTER = /^(?:[\s-]*free\b|\s+(?:se\s+)?allerg|\s+intoleran|\s+(?:nah
 
 /** Allergens the message says to avoid: "allergic to soy", "no peanuts or eggs", "gluten free". */
 export function statedAllergens(text: string): string[] {
-  const t = text.toLowerCase().replace(/[’']/g, "");
+  const t = latin(text).toLowerCase().replace(/[’']/g, "");
   const found = new Set<string>();
   for (const m of t.matchAll(new RegExp(String.raw`\b(?:${NAME})\b`, "g"))) {
     const before = t.slice(0, m.index);
@@ -135,7 +149,8 @@ export function statedAllergens(text: string): string[] {
 export function statedDiet(text: string): Diet | null {
   const t = words(text).join(" ");
   if (/\bjain\b/.test(t) && !/\bnot (a )?jain\b/.test(t)) return "jain";
-  const m = t.match(/\b(?:i am|im|we are|were) (?:a |an |pure |strictly )*(veg|vegetarian|eggetarian)\b/);
+  const m = t.match(/\b(?:i am|im|we are|were) (?:a |an |pure |strictly )*(veg|vegetarian|eggetarian)\b/)
+    ?? t.match(/\b(?:main|mai|hum) (?:pure |shudh )*(veg|vegetarian|eggetarian) (?:hoon|hun|hu|hain|hai)\b/);
   return m ? (m[1] === "eggetarian" ? "eggetarian" : "veg") : null;
 }
 

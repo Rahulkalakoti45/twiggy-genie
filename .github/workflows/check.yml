@@ -33,3 +33,5 @@ jobs:
           for i in $(seq 30); do curl -sf localhost:3000/api/health && break; sleep 1; done
           npm run smoke
           npm run smoke:mcp
+          sleep 60 # the limit on new accounts per minute
+          npm run fuzz

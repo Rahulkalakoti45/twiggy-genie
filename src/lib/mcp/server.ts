@@ -9,7 +9,7 @@ import type { User } from "../auth";
 import { addToCart, addToCartSchema, clearCart, MAX_QUANTITY, updateCartItem, viewCart } from "../commerce/cart";
 import { getMenu } from "../commerce/catalog";
 import { eatersOf } from "../commerce/eaters";
-import { CommerceError } from "../commerce/errors";
+import { callerError, CommerceError } from "../commerce/errors";
 import { closeGroup, groupOf, openGroup } from "../commerce/groups";
 import { HIGH_VALUE_THRESHOLD } from "../commerce/guardrails";
 import { cancelOrder, getOrder, listOrders, placeOrder, placeOrderSchema, previewOrder } from "../commerce/orders";
@@ -38,9 +38,10 @@ async function run<T extends object>(fn: () => Promise<T>): Promise<CallToolResu
       content: [{ type: "text", text: JSON.stringify(result) }],
     };
   } catch (err) {
-    if (err instanceof CommerceError) {
+    const known = callerError(err);
+    if (known) {
       // Structured, actionable errors: the agent sees the code and what to do next.
-      const error = { code: err.code, message: err.message, ...err.details };
+      const error = { code: known.code, message: known.message, ...known.details };
       return { isError: true, content: [{ type: "text", text: JSON.stringify({ error }) }] };
     }
     console.error("MCP tool failed", err);

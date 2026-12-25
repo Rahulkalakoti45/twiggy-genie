@@ -1,7 +1,7 @@
 import { connection } from "next/server";
 import type { ZodType } from "zod";
 import { getUser, type User } from "./auth";
-import { CommerceError } from "./commerce/errors";
+import { callerError, CommerceError } from "./commerce/errors";
 import { apiCalls } from "./rate-limit";
 
 /** Consistent error shape for every API route: { error: { code, message } }. */
@@ -25,7 +25,8 @@ export function route<C>(handler: (req: Request, ctx: C) => Promise<unknown>) {
       const result = await handler(req, ctx);
       return result instanceof Response ? result : Response.json(result);
     } catch (err) {
-      if (err instanceof CommerceError) return apiError(err.status, err.code, err.message, err.details);
+      const known = callerError(err);
+      if (known) return apiError(known.status, known.code, known.message, known.details);
       console.error(err);
       return apiError(500, "INTERNAL_ERROR", "Something went wrong");
     }

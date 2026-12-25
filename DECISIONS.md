@@ -335,3 +335,13 @@ cards show the dish cut off at the edge instead of a small icon. It is still one
 **Found in the review of the same day.** "One of these instead" could replace the shared cart and drop friends' dishes, so a group doesn't get those cards.
 "Regular", as an answer about the size, was read as "my usual".
 
+**Fuzzing found what tests hadn't.** About 750 broken requests to every input: a null character in any id or name, and a login cookie with a bad `%`, gave a
+500. Postgres can't store U+0000, so `callerError` turns that database error into a 400 in one place for REST and MCP. The cookie no longer goes through
+`decodeURIComponent`, because our tokens never need it. The first run of the fuzz test looked better than it was: one user hit the rate limit, and 429s
+hid the rest. Now every bad value gets its own user.
+
+**A safety gap: allergies in Hindi script.** The code rules for "yes", allergies, diet and limits read only Latin letters, so "मूंगफली से एलर्जी" depended on the
+model alone. `latin()` in `intent.ts` maps the deciding words to the ones the rules know, so there is still one set of rules.
+
+**Voice uses the browser's own speech.** A cloud speech service would cost quota on every message and add a second company. The price: no Firefox, and
+the quality is the browser's. Genie reads only the total and the question aloud, because the bill is on the screen.

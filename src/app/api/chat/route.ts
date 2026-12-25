@@ -15,7 +15,8 @@ export const maxDuration = 120; // a turn may wait for a free LLM quota to refil
 
 const chatSchema = z.object({
   conversation_id: z.uuid().nullish(),
-  message: z.string().trim().min(1).max(1000),
+  // Without characters that the database can't save: losing a whole conversation over one would be worse.
+  message: z.string().transform((s) => s.replace(/\u0000|[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, "").trim()).pipe(z.string().min(1).max(1000)),
 });
 
 const notFound = () => new CommerceError("CONVERSATION_NOT_FOUND", "No such conversation", 404);

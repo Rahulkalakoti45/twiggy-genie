@@ -65,7 +65,7 @@ export function tokenFromRequest(req: Request): string | null {
   if (header?.toLowerCase().startsWith("bearer ")) return header.slice(7).trim();
   const cookie = req.headers.get("cookie") ?? "";
   const match = cookie.match(new RegExp(`(?:^|;\\s*)${SESSION_COOKIE}=([^;]+)`));
-  return match ? decodeURIComponent(match[1]) : null;
+  return match ? match[1] : null; // our tokens need no decoding
 }
 
 /** The single place that decides who the caller is. user_id never comes from the request body. */
@@ -76,7 +76,7 @@ export async function getUser(req: Request): Promise<User | null> {
 
 export function sessionCookie(token: string, expiresAt: Date): string {
   const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
-  return `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Expires=${expiresAt.toUTCString()}${secure}`;
+  return `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Expires=${expiresAt.toUTCString()}${secure}`;
 }
 
 export const clearSessionCookie = () =>

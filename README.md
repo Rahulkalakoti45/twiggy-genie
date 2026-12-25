@@ -10,6 +10,8 @@ Order food from any AI assistant over MCP. Three pieces:
 
 ## Try it
 
+**In a hurry?** [Try to break it](https://twiggy-genie-umber.vercel.app/break-it): eight real attacks on the MCP server, run live from your browser, with every request and answer.
+
 Open the live link and pick a guest profile (no account needed), or log in with a test account.
 All three use the password `twiggy-demo-2026`:
 
@@ -87,6 +89,12 @@ Friends open it without an account, say what they can't eat, and pick dishes. Wh
 - **A late allergy still counts.** If somebody joins after the bill and can't eat something in the cart, the old yes no longer works.
 - **One cart, one yes.** Friends change the host's cart, which makes earlier bills invalid. Only the host can order.
 - **The bill is split** by who picked what. Everybody sees their own share and follows the delivery on the same page.
+
+## Talk to it
+
+The microphone in the chat takes English, Hinglish or Hindi, and a spoken question gets a spoken answer in that language. The browser does the speech
+(Chrome, Edge, Safari), so it costs no AI quota; without support, the button isn't shown. A spoken "yes" or "हाँ" goes through the same gate as a typed one.
+Code understands Hindi script too: "मुझे मूंगफली से एलर्जी है" blocks peanuts for the rest of the chat.
 
 ## Genie agent
 
@@ -198,11 +206,12 @@ All routes except `/api/eval/token`, `/api/auth/*`, `/api/groups/:code/*` and `/
 
 ```bash
 npm test                                   # unit tests (guardrails, ETA, search, simulator, sanitizer, Genie's rules, model fallback, rate limits, privacy, groups, the usual)
-BASE_URL=http://localhost:3000 npm run smoke   # 45 end-to-end API checks (works against the live URL too)
+BASE_URL=http://localhost:3000 npm run smoke   # 47 end-to-end API checks (works against the live URL too)
 BASE_URL=http://localhost:3000 npm run smoke:mcp  # 38 checks through a real MCP client
+BASE_URL=http://localhost:3000 npm run fuzz       # about 750 broken requests; fails if one of them crashes the server
 ```
 
-GitHub runs the types, lint, unit tests, build and both end-to-end checks on every push (`.github/workflows/check.yml`).
+GitHub runs the types, lint, unit tests, build, both end-to-end checks and the fuzz test on every push (`.github/workflows/check.yml`).
 
 ## Security, privacy and running it
 
@@ -265,6 +274,8 @@ $0.30/$2.50, Gemini 3.1 Flash-Lite $0.25/$1.50, GPT-OSS 120B on Groq $0.15/$0.60
 | G2 preference memory: "my usual" from past orders, and saving an allergy said in chat to the profile | ✅ |
 | Hinglish (bonus) | ✅ |
 | Group orders by shared link (bonus) | ✅ |
+| Voice in and out: English, Hinglish, Hindi (bonus) | ✅ in browsers with speech recognition |
+| Live attack page `/break-it` | ✅ |
 
 ## Dataset notes
 
@@ -291,3 +302,4 @@ $0.30/$2.50, Gemini 3.1 Flash-Lite $0.25/$1.50, GPT-OSS 120B on Groq $0.15/$0.60
 | 24 Dec | Claude Code | Compared the project with public launch checklists: rate limits, content security policy, account deletion, privacy page, 404 and error pages, share preview, GitHub checks | Left out what doesn't apply: cookie banner (one login cookie), refund policy (no payments), analytics |
 | 25 Dec | Claude Code | "My usual" and group orders by shared link, live eval run | Chose one set of rules for the whole group instead of rules per dish: simpler, and food can be shared safely |
 | 25 Dec | Claude Code | New look (brass thali on wine red) and a second review of the day's code | Rejected the light grey look as not good enough |
+| 25 Dec | Claude Code | Fuzz test, live attack page, voice, rules in Hindi script | The fuzz test found two crashes (null characters, a broken cookie); both fixed |

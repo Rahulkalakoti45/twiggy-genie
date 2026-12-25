@@ -7,6 +7,7 @@ import { currentPortions, decide, newlyStated, statedProfile, type ConfirmReques
 import { isBareReference, isVague, isYes, replyLanguage, statedAllergens, statedDiet, statedLimit, statedPortions, wantsCancel } from "../src/lib/genie/intent";
 import { configuredModels, rateLimitWait, withFallback } from "../src/lib/genie/models";
 import { claimsAdded, matchingOptions, namesIn, optionsFor } from "../src/lib/genie/options";
+import { forEars } from "../src/components/voice";
 import { buildPrompt } from "../src/lib/genie/prompt";
 import { enforceLimit, forModel, historyForModel, unsafeItems } from "../src/lib/genie/tools";
 
@@ -325,4 +326,28 @@ test("an offer without a question mark still gets buttons, a plain statement doe
   assert.deepEqual(optionsFor("Not on Twiggy. Would you like Chinese or Dosa Junction\u202f7? (Pick one.)", known, null), ["Chinese", "Dosa Junction 7"]);
   assert.equal(optionsFor("Your order from Spice Kitchen 79 is on its way.", known, null), null);
   assert.equal(optionsFor("Let me know if you’d like anything else.", known, null), null);
+});
+
+test("the rules work in Hindi script as well: yes, allergies, diet, limits", () => {
+  for (const t of ["हाँ", "हां जी", "हाँ, ऑर्डर कर दो", "ठीक है, कर दो", "जी हाँ"]) assert.ok(isYes(t), t);
+  for (const t of ["नहीं", "हाँ लेकिन दो कर दो", "मत करो", "हाँ पर डोसा नहीं"]) assert.ok(!isYes(t), t);
+  assert.deepEqual(statedAllergens("मुझे मूंगफली से एलर्जी है"), ["peanut"]);
+  assert.deepEqual(statedAllergens("बिना दूध और अंडे के कुछ दो").sort(), ["dairy", "egg"]);
+  assert.deepEqual(statedAllergens("एक मसाला डोसा"), []);
+  assert.equal(statedDiet("मैं शाकाहारी हूँ"), "veg");
+  assert.equal(statedDiet("main vegetarian hoon"), "veg");
+  assert.equal(statedLimit("३०० के अंदर कुछ तीखा"), 300);
+  assert.equal(isVague("कुछ खाना चाहिए"), true);
+  assert.equal(isVague("मसाला डोसा चाहिए"), false);
+  assert.equal(replyLanguage(["मसाला डोसा चाहिए"]), "Hindi");
+});
+
+test("a spoken reply is short, in the language the user spoke, and always asks for the yes", () => {
+  const confirm = (stage: "order" | "high_value", total: number) => ({ id: "1", role: "assistant" as const, parts: [
+    { type: "text" as const, text: "I picked a dosa for ₹272." }, { type: "text" as const, text: "1 × Masala Dosa (₹272) from Sweet Corner 85…" },
+    { type: "data-confirm" as const, data: { confirmation_id: "cnf_x", total, stage, requires_high_value_ack: stage === "high_value" } }] });
+  assert.equal(forEars(confirm("order", 272), "en-IN"), "I picked a dosa for 272 rupees. The total is 272 rupees. Shall I order it? Say yes.");
+  assert.match(forEars(confirm("order", 272), "hi-IN"), /कुल 272 रुपये। ऑर्डर कर दूँ\? हाँ बोलिए।$/);
+  assert.match(forEars(confirm("high_value", 2400), "en-IN"), /big order.*2400 rupees.*once more/);
+  assert.ok(!forEars(confirm("order", 272), "en-IN").includes("cnf_"));
 });
