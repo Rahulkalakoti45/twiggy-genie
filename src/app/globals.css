@@ -1,12 +1,14 @@
 @import "tailwindcss";
 
 @theme {
-  --color-paper: #f4f5f7;
+  --color-paper: #ffffff;
   --color-card: #ffffff;
-  --color-ink: #17181c;
-  --color-muted: #5b5f69;
-  --color-line: #dcdfe5;
-  --color-accent: #cf3f0c;
+  --color-ink: #26090f;
+  --color-muted: #705a5f;
+  --color-line: #e9dcd8;
+  --color-wine: #7c0f24;
+  --color-haldi: #ffb924;
+  --color-accent: #cf2a1b;
   --color-chilli: #b0123b;
 }
 
@@ -26,12 +28,14 @@ button:disabled { cursor: not-allowed; opacity: 0.5; }
 @layer components {
   .field { @apply w-full rounded-lg border border-line bg-card px-3 py-2.5 text-base text-ink placeholder:text-muted/70; }
   .btn { @apply inline-flex items-center justify-center rounded-lg px-4 py-2.5 text-base font-semibold transition-colors; }
-  .btn-main { @apply bg-accent text-white hover:bg-ink; }
+  .btn-main { @apply bg-accent text-white hover:bg-wine; }
+  /* The main button on wine red. */
+  .btn-sun { @apply bg-haldi text-ink hover:bg-white; }
   .btn-quiet { @apply border border-line bg-card text-ink hover:border-ink; }
   /* Goes around a bill: the mask would cut off a shadow on the bill itself. */
-  .slip { filter: drop-shadow(0 0 0.75px rgb(23 24 28 / 0.5)) drop-shadow(0 2px 3px rgb(23 24 28 / 0.08)); }
-  /* A white card you can choose. */
-  .tile { @apply rounded-2xl border-2 border-transparent bg-card text-ink transition-colors hover:border-accent; }
+  .slip { filter: drop-shadow(0 0 0.75px rgb(38 9 15 / 0.5)) drop-shadow(0 6px 14px rgb(38 9 15 / 0.12)); }
+  /* A card you can choose. The dish in it may be cut off at the edge. */
+  .tile { @apply overflow-hidden rounded-3xl text-ink transition-[translate,box-shadow] duration-200 hover:-translate-y-1 hover:shadow-[0_14px_28px_-10px_rgb(38_9_15/0.35)]; }
   /* The cart is a bill: torn along the bottom edge like the slip from a printer. */
   .bill {
     --tooth: 7px;

@@ -290,3 +290,4 @@ $0.30/$2.50, Gemini 3.1 Flash-Lite $0.25/$1.50, GPT-OSS 120B on Groq $0.15/$0.60
 | 24 Dec | Claude Code | Full check before release: architecture page, limit on wrong passwords, accessibility fixes | Chose an in-memory count over a new table: no database change, and its limits are written down |
 | 24 Dec | Claude Code | Compared the project with public launch checklists: rate limits, content security policy, account deletion, privacy page, 404 and error pages, share preview, GitHub checks | Left out what doesn't apply: cookie banner (one login cookie), refund policy (no payments), analytics |
 | 25 Dec | Claude Code | "My usual" and group orders by shared link, live eval run | Chose one set of rules for the whole group instead of rules per dish: simpler, and food can be shared safely |
+| 25 Dec | Claude Code | New look (brass thali on wine red) and a second review of the day's code | Rejected the light grey look as not good enough |

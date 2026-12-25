@@ -70,7 +70,7 @@ export function GenieApp(initial: Props) {
   /** Swap the plate to one dish from the cards under a reply, then show its bill. */
   async function choose(dishId: string) {
     try {
-      const old = cart.items[0]; // the cards only show while there is at most one dish
+      const old = cart.items[0]; // the cards only show while there is at most one dish (see canSwap)
       let next = (await api<{ cart: CartView }>("/api/cart/items", "POST", { dish_id: dishId, quantity: old?.quantity ?? 1, replace_cart: true })).cart;
       // Another restaurant's dish is already gone; one from the same restaurant is removed here.
       if (old && next.items.some((i) => i.dish_id === old.dish_id)) {
@@ -91,29 +91,29 @@ export function GenieApp(initial: Props) {
   const panelLabel = cart.empty ? (active ? "Track order" : "Cart") : `Cart, ${rupees(cart.items_total)}`;
   return (
     <div className="flex h-dvh flex-col">
-      <header className="flex items-center border-b border-line bg-card gap-2 px-4 py-3 sm:gap-4 sm:px-6">
-        <p className="font-display text-3xl leading-none font-extrabold translate-y-[0.08em]">Twiggy</p>
-        <button onClick={() => setDialog("profile")} className="min-w-0 truncate rounded-full border border-line px-3 py-1.5 text-sm font-medium hover:border-ink" title="Edit your profile">
+      <header className="flex items-center gap-2 bg-wine px-4 py-3 text-white sm:gap-4 sm:px-6">
+        <p className="font-display text-2xl leading-none font-extrabold translate-y-[0.08em] sm:text-3xl">Twiggy</p>
+        <button onClick={() => setDialog("profile")} className="min-w-0 truncate rounded-full border border-white/40 px-3 py-1.5 text-sm font-medium hover:border-white" title="Edit your profile">
           {eatsLabel(user)} in {user.city}
         </button>
         <nav className="ml-auto flex shrink-0 gap-3 text-sm font-semibold sm:gap-5">
           {!together && <button onClick={() => setDialog("group")} className="hidden hover:underline md:block">Order together</button>}
           <button onClick={() => setDialog("connect")} className="hidden hover:underline sm:block">Use your own AI</button>
-          <button disabled={busy} onClick={() => { setChat((c) => ({ key: c.key + 1, conversation: null })); router.refresh(); }} className="hover:underline">New chat</button>
+          <button disabled={busy} onClick={() => { setChat((c) => ({ key: c.key + 1, conversation: null })); router.refresh(); }} className="hover:underline">New<span className="max-sm:sr-only"> chat</span></button>
           <button onClick={() => setPanelOpen((o) => !o)} aria-expanded={panelOpen} data-plate className="hover:underline lg:hidden">{panelOpen ? "Back to chat" : panelLabel}</button>
         </nav>
       </header>
       {notice && <p role="alert" className="px-4 pt-2 font-semibold text-chilli sm:px-6">{notice} <button onClick={() => setNotice("")} className="underline">Dismiss</button></p>}
       <main className="flex min-h-0 flex-1">
         <div className={`min-w-0 flex-1 flex-col ${panelOpen ? "hidden lg:flex" : "flex"}`}>
-          <Chat key={chat.key} cuisines={initial.cuisines} usual={initial.usual} conversation={chat.conversation} outboxRef={outboxRef} onBusy={setBusy} onData={onData} actions={{ saveNoted, isSaved, choose, cartCount: cart.items.length }} />
+          <Chat key={chat.key} cuisines={initial.cuisines} usual={initial.usual} conversation={chat.conversation} outboxRef={outboxRef} onBusy={setBusy} onData={onData} actions={{ saveNoted, isSaved, choose, canSwap: cart.items.length < 2 && !(together && group.people.length > 1) }} />
         </div>
-        <aside className={`w-full space-y-6 overflow-x-hidden overflow-y-auto border-line p-5 lg:block lg:w-96 lg:border-l lg:p-6 ${panelOpen ? "block" : "hidden"}`}>
+        <aside className={`w-full space-y-6 overflow-x-hidden overflow-y-auto bg-wine p-5 lg:block lg:w-104 lg:p-6 ${panelOpen ? "block" : "hidden"}`}>
           {/* While food is on its way and the cart is empty, the plate shows that order. */}
           {!(cart.empty && active) && <CartPanel cart={cart} busy={busy} onCart={setCart} onCheckout={() => { setPanelOpen(false); outboxRef.current?.("Show me the final bill"); }} />}
           {order && <OrderPanel key={order.order_id} order={order} showPlate={cart.empty && !!active} onOrder={setOrder} />}
           <GroupPanel group={group} onStart={() => setDialog("group")} onClosed={() => setGroup(null)} />
-          <button onClick={() => setDialog("connect")} className="text-sm font-semibold underline underline-offset-2 sm:hidden">Use your own AI</button>
+          <button onClick={() => setDialog("connect")} className="text-sm font-semibold text-white underline underline-offset-2 sm:hidden">Use your own AI</button>
         </aside>
       </main>
       {moment && moment !== momentOf(initial.order) && <Petals key={moment} />}

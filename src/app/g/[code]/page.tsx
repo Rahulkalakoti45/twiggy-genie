@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 export default function Page({ params }: PageProps<"/g/[code]">) {
   return (
-    <Suspense fallback={<p className="grid min-h-dvh place-items-center text-xl">Opening the group order…</p>}>
+    <Suspense fallback={<p className="grid min-h-dvh place-items-center bg-wine text-xl text-white">Opening the group order…</p>}>
       {params.then(({ code }) => <FriendTable code={code} />)}
     </Suspense>
   );

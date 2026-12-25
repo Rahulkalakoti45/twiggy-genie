@@ -67,9 +67,9 @@ test("the usual is the order repeated most, with the newest quantities", () => {
 });
 
 test("only a message that is nothing but 'my usual' skips the AI", () => {
-  for (const t of ["my usual", "My usual, please", "order the usual", "the usual please", "Get me my usual order", "mera usual order karo", "usual"]) assert.equal(wantsUsual(t), "most_often", t);
+  for (const t of ["my usual", "My usual, please", "order the usual", "the usual please", "Get me my usual order", "mera usual order karo", "usual", "my regular please", "regular order"]) assert.equal(wantsUsual(t), "most_often", t);
   for (const t of ["same as last time", "same again", "Same thing again please", "repeat my last order", "reorder my last order", "wahi phir se"]) assert.equal(wantsUsual(t), "last", t);
-  for (const t of ["my usual but make it two", "not my usual", "something unusual", "the usual without onions", "same restaurant, something sweet", "is my usual open?", "order a dosa", "order", "my order", "last order"]) assert.equal(wantsUsual(t), null, t);
+  for (const t of ["my usual but make it two", "not my usual", "something unusual", "the usual without onions", "same restaurant, something sweet", "is my usual open?", "order a dosa", "order", "my order", "last order", "regular", "the regular one", "regular please"]) assert.equal(wantsUsual(t), null, t);
 });
 
 test("'my usual' never throws away food that is already in the cart", () => {

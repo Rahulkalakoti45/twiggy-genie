@@ -69,7 +69,7 @@ export function CartPanel({ cart, busy, onCart, onCheckout }: { cart: CartView; 
           </div>
         </div>
       )}
-      {error && <p role="alert" className="mt-2 text-sm font-semibold text-chilli">{error}</p>}
+      {error && <p role="alert" className="mt-2 rounded-lg bg-card px-3 py-2 text-sm font-semibold text-chilli">{error}</p>}
     </section>
   );
 }
@@ -113,7 +113,7 @@ export function OrderPanel({ order, showPlate, onOrder }: { order: OrderView; sh
   return (
     <section aria-label="Latest order">
       {showPlate && <PlateStage items={order.items} />}
-      <div className={`relative rounded-2xl border border-line bg-card p-5 ${showPlate ? "-mt-12" : ""}`}>
+      <div className={`relative rounded-2xl bg-card p-5 ${showPlate ? "-mt-12" : ""}`}>
         <h2 className="font-display text-xl font-bold">{order.restaurant.name}</h2>
         <p className="text-sm text-muted">{order.items.map((i) => `${i.quantity} × ${i.name}`).join(", ")}, {rupees(order.total)}</p>
         {order.status !== "CANCELLED" && <Ride order={order} />}
@@ -146,11 +146,11 @@ export function OrderPanel({ order, showPlate, onOrder }: { order: OrderView; sh
   );
 }
 
-/** The plate on a panel of colour that fills the top of the side panel. The card after it overlaps the colour. */
+/** The plate at the top of the side panel. The card after it overlaps the plate. */
 function PlateStage({ items, children }: { items: { dish_id: string; name: string; quantity: number }[]; children?: React.ReactNode }) {
   return (
-    <div className={`-mx-5 -mt-5 bg-accent px-6 pt-6 text-white lg:-mx-6 lg:-mt-6 ${children ? "pb-8" : "pb-18"}`}>
-      <Thali dishes={items.map((i) => ({ key: i.dish_id, name: i.name, quantity: i.quantity }))} className="mx-auto w-full max-w-72" />
+    <div className={`text-white ${children ? "pb-2" : "pb-18"}`}>
+      <Thali dishes={items.map((i) => ({ key: i.dish_id, name: i.name, quantity: i.quantity }))} className="mx-auto w-full max-w-88" />
       {children}
     </div>
   );
@@ -181,7 +181,7 @@ function Ride({ order }: { order: OrderView }) {
     <div aria-hidden className="mt-5 flex items-end gap-2">
       <Shop className="w-10 shrink-0" />
       <div className="relative h-10 flex-1">
-        <div className="absolute inset-x-0 bottom-0 h-[3px] rounded bg-[repeating-linear-gradient(90deg,#17181c_0_10px,transparent_10px_18px)] opacity-30" />
+        <div className="absolute inset-x-0 bottom-0 h-[3px] rounded bg-[repeating-linear-gradient(90deg,#26090f_0_10px,transparent_10px_18px)] opacity-30" />
         <div className="absolute inset-y-0 right-11 left-0">
           <div ref={scooter} className="absolute bottom-[3px] w-11" style={{ left: status === "DELIVERED" ? "100%" : "0%" }}>
             <svg viewBox="0 0 46 36"><rect x="2" y="7" width="15" height="13" rx="2" fill="#f7ad19" /><path d="M4 21H20L25 27H33L30 11H36" stroke="#5b5f69" strokeWidth="3.4" strokeLinejoin="round" strokeLinecap="round" fill="none" /><path d="M20 21L23 12L29 15" stroke="#e8743b" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" fill="none" /><circle cx="24" cy="6" r="4.6" fill="#b3321f" /><circle cx="11" cy="29" r="5" fill="#17181c" stroke="#fff" strokeWidth="2" /><circle cx="35" cy="29" r="5" fill="#17181c" stroke="#fff" strokeWidth="2" /></svg>

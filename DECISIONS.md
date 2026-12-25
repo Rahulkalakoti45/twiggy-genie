@@ -327,3 +327,11 @@ corrected after reading the conversations, and a test covers it.
 
 Each explanation was true, but none was the whole one. Only repeating the case after every fix showed the next. The backup model has to be
 tested as well: it answers exactly when the main one is busy, which is when many people are using the site.
+
+**Third look, and why the second one failed.** Light grey with a steel plate looked dull: grey metal took up most of the picture and the food was small
+and flat. Now a brass thali sits on deep wine red with marigold and white, every dish is drawn larger with one light direction, shadow and gloss, and
+cards show the dish cut off at the edge instead of a small icon. It is still one component (`dish-art.tsx`), so all screens changed together.
+
+**Found in the review of the same day.** "One of these instead" could replace the shared cart and drop friends' dishes, so a group doesn't get those cards.
+"Regular", as an answer about the size, was read as "my usual".
+

@@ -68,7 +68,7 @@ export async function currentGroup(user: User) {
   const rows = await query<Group>(
     `SELECT id, code, host_id, host_name, order_id, shares, closed_at IS NULL AS open FROM group_orders
       WHERE host_id = $1 AND ((closed_at IS NULL AND expires_at > now())
-         OR order_id = (SELECT id FROM orders WHERE user_id = $1 ORDER BY placed_at DESC LIMIT 1))
+         OR order_id = (SELECT id FROM orders WHERE user_id = $1 AND status <> 'CANCELLED' ORDER BY placed_at DESC LIMIT 1))
       ORDER BY closed_at NULLS FIRST LIMIT 1`, [user.id]);
   return rows[0] ? viewGroup(rows[0], user) : null;
 }

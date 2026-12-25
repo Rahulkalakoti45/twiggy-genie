@@ -23,7 +23,8 @@ export type MessageActions = {
   saveNoted: (noted: GenieData["noted"]) => void;
   /** Put this dish on the plate instead of what is there. */
   choose: (dishId: string) => void;
-  cartCount: number;
+  /** False with several dishes on the plate ("instead" of which?) or friends' dishes that a swap could throw away. */
+  canSwap: boolean;
   /** True if the saved profile already covers this. */
   isSaved: (noted: GenieData["noted"]) => boolean;
 };
@@ -31,7 +32,7 @@ export type MessageActions = {
 /** `live` = this is the last message and Genie is waiting for the user, so its buttons work. */
 export function Message({ message, live, actions }: { message: GenieMessage; live: boolean; actions: MessageActions }) {
   if (message.role === "user") {
-    return <p className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-sm bg-ink px-4 py-2.5 text-lg text-white whitespace-pre-wrap">{message.parts.map((p) => (p.type === "text" ? p.text : "")).join("")}</p>;
+    return <p className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-sm bg-wine px-4 py-2.5 text-lg text-white whitespace-pre-wrap">{message.parts.map((p) => (p.type === "text" ? p.text : "")).join("")}</p>;
   }
   const { metadata: m } = message;
   const tools = message.parts.filter((p) => p.type === "dynamic-tool").filter((p) => p.toolName !== "ask_user");
@@ -149,7 +150,7 @@ function OtherDishes({ message, actions }: { message: GenieMessage; actions: Mes
   // One dish per restaurant first, so the row isn't four sizes of the same thing.
   const dishes = [0, 1].flatMap((n) => (found?.restaurants ?? []).flatMap((r: any) => (r.top_dishes[n] ? [{ ...r.top_dishes[n], restaurant: r.name }] : [])))
     .filter((d: any) => !picked.has(d.id)).sort((a: any, b: any) => alike(b) - alike(a)).slice(0, 8);
-  if (!dishes.length || actions.cartCount > 1) return null; // with several dishes on the plate, "instead" is unclear
+  if (!dishes.length || !actions.canSwap) return null;
   return (
     <section aria-label="Other dishes" className="pt-3">
       <h2 className="mb-2 font-semibold">{picked.size ? "Or one of these instead" : "On the menu"}</h2>

@@ -35,14 +35,14 @@ export function FriendTable({ code }: { code: string }) {
     return () => { clearTimeout(first); clearInterval(timer); };
   }, [path, over]);
 
-  if (!seen) return <p role={error ? "alert" : "status"} className="grid min-h-dvh place-items-center px-5 text-center text-xl">{error || "Opening the group order…"}</p>;
+  if (!seen) return <p role={error ? "alert" : "status"} className="grid min-h-dvh place-items-center bg-wine px-5 text-center text-xl text-white">{error || "Opening the group order…"}</p>;
   const { group, you, is_host } = seen;
   const host = group.host_name && group.host_name !== "Guest" ? group.host_name : "Your friend";
   const me = group.people.find((p) => p.id === you);
   const picking = group.status === "open" && !!me;
   return (
     <main className={picking ? "pb-28" : ""}>
-      <header className="bg-accent px-5 pt-5 pb-10 text-white sm:px-10">
+      <header className="bg-wine px-5 pt-5 pb-10 text-white sm:px-10">
         <div className="mx-auto max-w-6xl">
           <Link href="/" className="font-display text-3xl leading-none font-extrabold">Twiggy</Link>
           <h1 className="mt-8 font-display text-5xl leading-[0.95] font-bold tracking-[-0.02em] text-balance sm:text-7xl">
@@ -149,8 +149,8 @@ function Dishes({ path, group, mine, onChange }: { path: string; group: GroupVie
         {menu.dishes.map((d) => {
           const n = mine.find((i) => i.dish_id === d.id)?.quantity ?? 0;
           return (
-            <li key={d.id} style={tintOf(d.name)} className={`flex flex-col rounded-2xl border-2 p-3 ${n ? "border-accent" : "border-transparent"}`}>
-              <DishArt name={d.name} className="mx-auto w-28" />
+            <li key={d.id} style={tintOf(d.name)} className={`flex flex-col rounded-3xl border-3 p-3 ${n ? "border-wine" : "border-transparent"}`}>
+              <DishArt name={d.name} className="mx-auto w-32" />
               <h3 className="mt-2 flex gap-1.5 leading-tight font-semibold"><VegMark type={d.veg_type} />{d.name}</h3>
               {!menu.restaurant && <p className="mt-1 text-sm text-ink/75">{d.restaurant}</p>}
               <div className="mt-auto flex min-h-14 items-end justify-between gap-2 pt-3">

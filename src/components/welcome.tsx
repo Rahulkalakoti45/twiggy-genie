@@ -78,83 +78,93 @@ export function Welcome() {
   const open = (which: "login" | "signup") => { setError(""); setForm(which); };
   return (
     <main>
-      <div className="relative flex min-h-dvh flex-col overflow-hidden">
-        <div aria-hidden className="absolute inset-x-0 top-0 h-64 bg-accent sm:h-80 lg:bottom-0 lg:left-[60%] lg:h-auto" />
+      <div className="relative flex min-h-dvh flex-col overflow-hidden bg-wine text-white">
         <header className="relative z-10 flex items-center justify-between px-5 py-5 sm:px-10">
-          <p className="font-display text-3xl leading-none font-extrabold translate-y-[0.08em] text-white lg:text-ink">Twiggy</p>
+          <p className="font-display text-4xl leading-none font-extrabold translate-y-[0.08em]">Twiggy</p>
           <nav className="flex gap-2 text-base font-semibold">
-            <button onClick={() => open("login")} className="btn btn-quiet py-2">Log in</button>
-            <button onClick={() => open("signup")} className="btn hidden bg-ink py-2 text-white hover:bg-white hover:text-ink sm:block">Create account</button>
+            <button onClick={() => open("login")} className="btn py-2 hover:bg-white/15">Log in</button>
+            <button onClick={() => open("signup")} className="btn btn-sun hidden py-2 sm:inline-flex">Create account</button>
           </nav>
         </header>
 
         <Thali dishes={dishes.map((name) => ({ key: name, name }))}
-          className="absolute! top-16 -right-[14%] w-[64vw] sm:top-12 sm:right-[4%] sm:w-[44vw] lg:top-1/2 lg:right-[4%] lg:w-[min(50vw,82dvh)] lg:-translate-y-1/2" />
+          className="absolute! top-14 -right-[22%] w-[78vw] sm:top-8 sm:-right-[8%] sm:w-[54vw] lg:top-1/2 lg:-right-[7%] lg:w-[min(56vw,96dvh)] lg:-translate-y-1/2" />
 
-        <div className="relative z-10 flex flex-1 flex-col justify-end gap-7 px-5 pt-50 pb-8 sm:px-10 lg:max-w-[50vw] lg:justify-center lg:py-6 lg:pr-0">
-          <h1 className="font-display text-7xl leading-[0.9] font-bold tracking-[-0.03em] sm:text-8xl lg:text-9xl">Say it.<br />Eat it.</h1>
+        <div className="relative z-10 flex flex-1 flex-col justify-end gap-6 px-5 pt-44 pb-6 sm:gap-7 sm:px-10 sm:pb-8 lg:max-w-[47vw] lg:justify-center lg:py-6 lg:pr-0">
+          <h1 className="font-display text-7xl leading-[0.88] font-bold tracking-[-0.03em] sm:text-8xl lg:text-[min(9.5vw,9rem)]">Say it.<br />Eat it.</h1>
           <form className="max-w-xl" onSubmit={(e) => { e.preventDefault(); firstGuest.current?.focus(); }}>
             <label htmlFor="craving" className="mb-2 block text-lg font-semibold">What do you feel like eating?</label>
             <input id="craving" value={craving} maxLength={300} autoComplete="off" placeholder={example}
               onFocus={() => setTouched(true)} onChange={(e) => setCraving(e.target.value)}
-              className="field rounded-2xl px-5 py-4.5 text-xl" />
+              className="field rounded-2xl border-0 px-5 py-5 text-xl" />
           </form>
           <div className="max-w-xl">
             <h2 className="mb-2 text-lg font-semibold">And how do you eat?</h2>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-3 gap-2 sm:gap-3">
               {GUESTS.map((g, i) => (
                 <button key={g.label} ref={i ? undefined : firstGuest} disabled={busy} onClick={() => enter("/api/auth/demo", g.profile)} style={tintOf(g.dish)}
-                  className="tile group flex flex-col items-start p-3 text-left leading-tight sm:p-4">
-                  <DishArt name={g.dish} className="mb-2 size-14 transition-transform duration-300 group-hover:rotate-45 sm:size-16" />
-                  <span className="font-bold sm:text-lg">{g.label}</span>
-                  <span className="text-sm text-ink/75">{g.detail}</span>
+                  className="tile group relative flex min-h-38 flex-col items-start p-3 text-left leading-tight sm:min-h-48 sm:p-4">
+                  <span className="block font-display text-lg leading-none font-bold sm:text-[1.35rem]">{g.label}</span>
+                  <span className="mt-1 block text-sm">{g.detail}</span>
+                  <DishArt name={g.dish} className="absolute -right-5 -bottom-6 size-24 transition-transform duration-500 group-hover:rotate-45 sm:size-30" />
                 </button>
               ))}
             </div>
-            <p className="mt-3 text-muted">Starts as a guest. No account, no real payment.</p>
-            {error && !form && <p role="alert" className="mt-2 font-semibold text-chilli">{error}</p>}
+            <p className="mt-3 text-white/85">Starts as a guest. No account, no real payment.</p>
+            {error && !form && <p role="alert" className="mt-2 w-fit rounded-lg bg-white px-3 py-2 font-semibold text-chilli">{error}</p>}
           </div>
         </div>
       </div>
 
-      <section className="bg-ink text-white">
+      <section>
         <div className="mx-auto grid max-w-7xl items-center gap-12 px-5 py-20 sm:px-10 lg:grid-cols-2 lg:py-28">
           <div className="space-y-6">
-            <h2 className="font-display text-4xl leading-none font-bold tracking-[-0.02em] text-balance sm:text-6xl">Order from your own AI too</h2>
+            <h2 className="font-display text-5xl leading-[0.95] font-bold tracking-[-0.02em] text-balance sm:text-7xl">One plate for everyone</h2>
+            <p className="max-w-lg text-xl leading-relaxed">Send your friends a link. They say what they can’t eat and pick their dish, without an account. From then on, only food that is safe for all of you can be ordered.</p>
+            <p className="max-w-lg text-xl leading-relaxed">You say yes to the bill. Everybody sees their own share.</p>
+          </div>
+          <SampleGroup />
+        </div>
+      </section>
+
+      <section className="bg-haldi">
+        <div className="mx-auto grid max-w-7xl items-center gap-12 px-5 py-20 sm:px-10 lg:grid-cols-2 lg:py-28">
+          <SampleOrder />
+          <div className="space-y-6 max-lg:order-first">
+            <h2 className="font-display text-5xl leading-[0.95] font-bold tracking-[-0.02em] text-balance sm:text-7xl">Order from your own AI too</h2>
             <p className="max-w-lg text-xl leading-relaxed">
               Twiggy is also an MCP server, the open standard that lets AI assistants use other services. Connect one, and it can search, fill your cart and show the bill with the same account, diet and allergies.
             </p>
             <p className="max-w-lg text-xl leading-relaxed">Start as a guest, then choose “Use your own AI” to get your key.</p>
           </div>
-          <SampleOrder />
         </div>
       </section>
 
       <section>
         <div className="mx-auto max-w-7xl px-5 py-20 sm:px-10 lg:py-28">
-          <h2 className="max-w-3xl font-display text-4xl leading-none font-bold tracking-[-0.02em] text-balance sm:text-6xl">The AI suggests. The rules are code.</h2>
+          <h2 className="max-w-4xl font-display text-5xl leading-[0.95] font-bold tracking-[-0.02em] text-balance sm:text-7xl">The AI suggests. The rules are code.</h2>
           <dl className="mt-12 grid gap-4 md:grid-cols-3">
             {[
               ["Masala Dosa", "Nothing is ordered without your yes", "Genie’s AI has no tool for placing orders. Code does it, after you say yes to the final bill."],
-              ["Peanut Chikki", "Your allergies are checked every time", "In the search, in the cart, and again before the order. Say a new one in the chat and it counts at once. Order with friends, and theirs count too."],
-              ["Veg Thali", "Big orders are asked twice", "Above ₹2,000 you confirm the bill, then the amount. If the cart changes, the old yes no longer works."],
+              ["Peanut Chikki", "Your allergies are checked every time", "In the search, in the cart, and again before the order. Say a new one in the chat and it counts at once."],
+              ["Paneer Butter Masala", "Big orders are asked twice", "Above ₹2,000 you confirm the bill, then the amount. If the cart changes, the old yes no longer works."],
             ].map(([dish, title, text]) => (
-              <div key={title} style={tintOf(dish)} className="rounded-3xl p-7">
-                <DishArt name={dish} className="mb-4 size-32" />
-                <dt className="font-display text-3xl leading-none font-bold text-balance">{title}</dt>
-                <dd className="mt-3 text-lg leading-relaxed text-ink/80">{text}</dd>
+              <div key={title} style={tintOf(dish)} className="relative overflow-hidden rounded-3xl p-7 pb-52 lg:pb-60">
+                <dt className="font-display text-3xl leading-none font-bold text-balance lg:text-4xl">{title}</dt>
+                <dd className="mt-3 text-lg leading-relaxed">{text}</dd>
+                <DishArt name={dish} className="absolute -right-10 -bottom-16 size-64 lg:size-72" />
               </div>
             ))}
           </dl>
         </div>
       </section>
 
-      <footer className="bg-accent text-white flex flex-wrap items-center justify-between gap-6 px-5 py-14 sm:px-10">
-        <p className="font-display text-4xl font-bold">Hungry?</p>
+      <footer className="flex flex-wrap items-center justify-between gap-6 bg-wine px-5 py-16 text-white sm:px-10">
+        <p className="font-display text-6xl leading-none font-bold">Hungry?</p>
         <div className="flex flex-wrap items-center gap-5">
           <Link href="/privacy" className="font-semibold underline underline-offset-4">Privacy and terms</Link>
           <a href={REPO_URL} className="font-semibold underline underline-offset-4">Read the code</a>
-          <button onClick={() => { window.scrollTo({ top: 0 }); document.getElementById("craving")?.focus({ preventScroll: true }); }} className="btn bg-white px-6 py-3.5 text-lg text-ink hover:bg-ink hover:text-white">Start ordering</button>
+          <button onClick={() => { window.scrollTo({ top: 0 }); document.getElementById("craving")?.focus({ preventScroll: true }); }} className="btn btn-sun px-6 py-3.5 text-lg">Start ordering</button>
         </div>
       </footer>
 
@@ -185,19 +195,44 @@ export function Welcome() {
   );
 }
 
+const FRIENDS = [
+  { name: "Asha", eats: "Vegetarian", dish: "Masala Dosa", share: 184 },
+  { name: "Bala", eats: "No peanut", dish: "Medu Vada", share: 143 },
+  { name: "Chitra", eats: "Jain", dish: "Idli Sambar", share: 171 },
+];
+
+/** A group order: what each friend can't eat, one plate, and three shares. */
+function SampleGroup() {
+  return (
+    <figure className="mx-auto w-full max-w-xl">
+      <Thali dishes={FRIENDS.map((f) => ({ key: f.dish, name: f.dish }))} className="mx-auto w-4/5" />
+      <ul className="slip relative -mt-16 grid grid-cols-3 rounded-2xl bg-card sm:-mt-20">
+        {FRIENDS.map((f, i) => (
+          <li key={f.name} className={`p-4 sm:p-5 ${i ? "border-l border-line" : ""}`}>
+            <p className="font-display text-xl leading-none font-bold sm:text-2xl">{f.name}</p>
+            <p className="mt-1 text-sm text-muted">{f.eats}</p>
+            <p className="mt-3 text-lg font-bold tabular-nums">₹{f.share}</p>
+          </li>
+        ))}
+      </ul>
+      <figcaption className="mt-4 text-center text-muted">An example group</figcaption>
+    </figure>
+  );
+}
+
 /** What an order looks like from another assistant: the question, the tools it uses, the bill, and the wait for a yes. */
 function SampleOrder() {
   return (
     <figure className="mx-auto w-full max-w-lg">
-      <div className="space-y-4 rounded-3xl bg-paper p-5 text-ink sm:p-7">
-        <p className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-sm bg-ink px-4 py-2.5 text-white">Order me a dosa on Twiggy</p>
+      <div className="space-y-4 rounded-3xl bg-paper p-5 shadow-[0_30px_60px_-20px_rgb(38_9_15/0.45)] sm:p-7">
+        <p className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-sm bg-wine px-4 py-2.5 text-white">Order me a dosa on Twiggy</p>
         <ul className="space-y-1.5 font-mono text-sm text-muted">
           {["search_restaurants", "add_to_cart", "preview_order"].map((t) => <li key={t} className="flex items-center gap-2.5"><span className="size-2 rounded-full bg-accent" />{t}</li>)}
         </ul>
         <Bill bill={{ restaurant: { name: "Sweet Corner 85" }, eta_minutes: 20, address: "MG Road, Bengaluru", total: 272, items: [{ dish_id: "sample", name: "Mysore Masala Dosa", quantity: 1, line_total: 272 }] }} />
         <p>Shall I place this order?</p>
       </div>
-      <figcaption className="mt-3 text-center text-white/75">An example conversation in an assistant connected to Twiggy</figcaption>
+      <figcaption className="mt-3 text-center">An example conversation in an assistant connected to Twiggy</figcaption>
     </figure>
   );
 }

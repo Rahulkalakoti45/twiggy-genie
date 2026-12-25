@@ -43,7 +43,7 @@ type Props = {
   outboxRef: React.RefObject<((text: string) => void) | null>;
   onBusy: (busy: boolean) => void;
   onData: (part: { type: string; data: unknown }) => void;
-  actions: Pick<MessageActions, "saveNoted" | "isSaved" | "choose" | "cartCount">;
+  actions: Pick<MessageActions, "saveNoted" | "isSaved" | "choose" | "canSwap">;
 };
 
 export function Chat({ cuisines, usual, conversation, outboxRef, onBusy, onData, actions }: Props) {
@@ -85,13 +85,13 @@ export function Chat({ cuisines, usual, conversation, outboxRef, onBusy, onData,
         <div className={`mx-auto flex min-h-full max-w-3xl flex-col gap-7 py-6 ${messages.length ? "justify-end" : "justify-center"}`} role="log">
           {!messages.length && (
             <div className="space-y-8">
-              <h1 className="font-display text-5xl leading-[0.95] font-bold tracking-[-0.02em] text-balance sm:text-6xl">What do you feel like eating?</h1>
+              <h1 className="font-display text-5xl leading-[0.92] font-bold tracking-[-0.02em] text-balance sm:text-7xl">What do you feel like eating?</h1>
               <div className="grid gap-2.5 sm:grid-cols-2">
                 {ideas.slice(0, 4).map(({ text, dish, label }, i) => (
                   <button key={text} onClick={() => send(text)} style={{ ...tintOf(dish), animationDelay: `${i * 60}ms` }}
-                    className="tile rise group flex items-center gap-3 p-3 pr-4 text-left text-lg sm:p-4 sm:text-xl leading-snug font-semibold">
-                    <DishArt name={dish} className="size-16 shrink-0 sm:size-24 transition-transform duration-300 group-hover:rotate-12" />
-                    {label}
+                    className="tile rise group relative flex min-h-26 flex-col items-start p-4 text-left sm:min-h-44 sm:p-5">
+                    <span className="block max-w-[62%] font-display text-xl leading-[1.08] font-bold sm:text-2xl">{label}</span>
+                    <DishArt name={dish} className="absolute -right-5 -bottom-7 size-32 transition-transform duration-500 group-hover:rotate-45 sm:-right-7 sm:-bottom-9 sm:size-44" />
                   </button>
                 ))}
               </div>
@@ -112,7 +112,7 @@ export function Chat({ cuisines, usual, conversation, outboxRef, onBusy, onData,
           <textarea ref={input} value={draft} rows={1} maxLength={1000} aria-label="Message Genie" placeholder="English, Hindi or Hinglish"
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(draft); } }}
-            className="field field-sizing-content max-h-40 min-h-14 resize-none rounded-2xl py-3.5 text-lg" />
+            className="field field-sizing-content max-h-40 min-h-14 resize-none rounded-2xl border-2 border-ink/25 py-3.5 text-lg focus:border-ink" />
           <button disabled={busy || !draft.trim()} className="btn btn-main h-14 rounded-2xl px-6 text-lg">Send</button>
         </form>
       </div>

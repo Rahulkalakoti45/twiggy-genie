@@ -13,7 +13,7 @@ import { publicUser } from "@/lib/users";
 
 export default function Page() {
   return (
-    <Suspense fallback={<p className="grid min-h-dvh place-items-center text-muted">Opening Twiggy…</p>}>
+    <Suspense fallback={<p className="grid min-h-dvh place-items-center bg-wine text-xl text-white">Opening Twiggy…</p>}>
       <Home />
     </Suspense>
   );

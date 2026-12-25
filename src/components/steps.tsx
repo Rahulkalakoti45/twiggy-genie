@@ -64,7 +64,7 @@ function readStep(part: ToolPart) {
   } as const;
 }
 
-const DOT = { stopped: "bg-chilli", running: "animate-pulse bg-accent", done: "bg-accent" };
+const DOT = { stopped: "bg-chilli", running: "animate-pulse bg-haldi", done: "bg-wine" };
 
 export function Steps({ parts }: { parts: ToolPart[] }) {
   const [open, setOpen] = useState<string | null>(null);
@@ -75,12 +75,12 @@ export function Steps({ parts }: { parts: ToolPart[] }) {
         {parts.map((part, i) => {
           const { label, state } = readStep(part);
           return (
-            <li key={part.toolCallId} className="rise relative flex items-center pb-3 last:pb-0 sm:pb-0">
+            <li key={part.toolCallId} className="rise relative flex items-start pb-3 last:pb-0 sm:items-center sm:pb-0">
               {/* The line to the next step: down on phones, sideways on wide screens. */}
-              {i < parts.length - 1 && <span aria-hidden className="absolute top-5 bottom-0 left-[9px] w-0.5 bg-line sm:hidden" />}
+              {i < parts.length - 1 && <span aria-hidden className="absolute top-6 -bottom-0.5 left-[9px] w-0.5 bg-line sm:hidden" />}
               <button onClick={() => setOpen(open === part.toolCallId ? null : part.toolCallId)} aria-expanded={open === part.toolCallId} title={part.toolName}
-                className="group flex items-center gap-2.5 rounded text-left font-medium text-ink">
-                <span aria-hidden className={`grid size-5 shrink-0 place-items-center rounded-full ${DOT[state]}`}>
+                className="group flex items-start gap-2.5 rounded text-left font-medium text-ink sm:items-center">
+                <span aria-hidden className={`mt-0.5 grid size-5 shrink-0 place-items-center rounded-full sm:mt-0 ${DOT[state]}`}>
                   {state === "done" && <svg viewBox="0 0 12 12" className="size-3"><path d="M2.5 6.3 5 8.8 9.6 3.6" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>}
                   {state === "stopped" && <svg viewBox="0 0 12 12" className="size-3"><path d="M3.5 3.5 8.5 8.5M8.5 3.5 3.5 8.5" stroke="#fff" strokeWidth="2" strokeLinecap="round" /></svg>}
                 </span>
@@ -114,7 +114,7 @@ export function KeptAway({ parts }: { parts: ToolPart[] }) {
   if (diet) why.push(`${diet} not ${DIET_LABEL[most.filters_applied.diet as Diet]?.replace(/^[VE]/, (c) => c.toLowerCase()) ?? "in your diet"}`);
   return (
     <p className="rise flex w-fit items-center gap-3 rounded-xl border border-line bg-card py-2.5 pr-4 pl-3">
-      <svg viewBox="0 0 24 28" aria-hidden className="w-6 shrink-0"><path d="M12 1 23 5V13C23 20 18.5 25 12 27.5 5.5 25 1 20 1 13V5Z" fill="#cf3f0c" /><path d="m7 14 3.6 3.6L17.2 10.6" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+      <svg viewBox="0 0 24 28" aria-hidden className="w-6 shrink-0"><path d="M12 1 23 5V13C23 20 18.5 25 12 27.5 5.5 25 1 20 1 13V5Z" fill="#7c0f24" /><path d="m7 14 3.6 3.6L17.2 10.6" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
       <span><strong className="font-semibold">{plural(most.excluded_dishes_for_your_profile, "dish", "dishes")} kept away from you:</strong> {list.format(why)}</span>
     </p>
   );

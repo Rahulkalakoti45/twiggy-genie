@@ -28,7 +28,7 @@ export function ShareLink({ code }: { code: string }) {
   }
   return (
     <div className="space-y-2">
-      <p className="rounded-lg border border-line bg-paper px-3 py-2 font-mono text-sm break-all select-all">{link.replace(/^https?:\/\//, "")}</p>
+      <p className="rounded-lg border border-line px-3 py-2 font-mono text-sm break-all select-all">{link.replace(/^https?:\/\//, "")}</p>
       <div className="flex flex-wrap gap-2">
         <a href={`https://wa.me/?text=${encodeURIComponent(invite)}`} target="_blank" rel="noreferrer" className="btn btn-main px-3.5 py-2">Send on WhatsApp</a>
         <button onClick={copy} className="btn btn-quiet px-3.5 py-2">Copy link</button>
@@ -60,10 +60,10 @@ export function GroupPanel({ group, onStart, onClosed }: { group: GroupView | nu
   const [error, setError] = useState("");
   if (!group) {
     return (
-      <section aria-label="Group order" className="rounded-2xl border border-line bg-card p-5">
+      <section aria-label="Group order" className="rounded-2xl bg-haldi p-5">
         <h2 className="font-display text-xl font-bold">Eating with friends?</h2>
         <p className="mt-1">Send them a link. They say what they can’t eat and pick their own dish.</p>
-        <button onClick={onStart} className="btn btn-quiet mt-3">Start a group order</button>
+        <button onClick={onStart} className="btn mt-4 bg-ink text-white hover:bg-wine">Start a group order</button>
       </section>
     );
   }
@@ -77,7 +77,7 @@ export function GroupPanel({ group, onStart, onClosed }: { group: GroupView | nu
   }
   const open = group.status === "open";
   return (
-    <section aria-label="Group order" className="space-y-4 rounded-2xl border border-line bg-card p-5">
+    <section aria-label="Group order" className="space-y-4 rounded-2xl bg-card p-5">
       <div>
         <h2 className="font-display text-xl font-bold">{open ? "Ordering together" : "Who had what"}</h2>
         {open && <p className="mt-1">{group.people.length > 1 ? <>Genie now only picks food that suits {allOfYou(group.people.length)}: <strong className="font-semibold">{eatsLabel(group.needs)}</strong>.</> : "Nobody has joined yet. Send the link."}</p>}
