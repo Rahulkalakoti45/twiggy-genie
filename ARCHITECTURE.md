@@ -71,6 +71,7 @@ it must ask. A dish, price or cuisine: it acts. It never asks twice in a row. On
 | Diet and allergies of everybody in a group order | `commerce/eaters.ts`: every rule above asks `eatersOf(user)` who eats | every client |
 | Order only after a real "yes" | `genie/gate.ts` | Genie |
 | Price limit, allergy or diet said in the chat | `genie/gate.ts`, `genie/tools.ts` | Genie |
+| Warning for an allergy the menu has no data for | `genie/intent.ts` finds it, `genie/tools.ts` puts it on the bill | Genie; other assistants are told in the server instructions |
 | Instructions hidden in restaurant descriptions | removed when seeding (`sanitize.ts`), and tools label the text as data | every client |
 
 **Why the confirmation id lives in code.** A prompt is a request, and a model can ignore it. The id is a random value stored with a

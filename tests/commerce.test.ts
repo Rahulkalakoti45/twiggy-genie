@@ -239,3 +239,23 @@ test("two dishes: only a restaurant that really has both, otherwise where each o
   assert.deepEqual(splitDishes("dosa, vada & idli"), ["dosa", "vada", "idli"]);
   assert.deepEqual(splitDishes("sandwich"), ["sandwich"]);
 });
+
+test("sorting by price or time also sorts the dishes inside a restaurant", () => {
+  const cheap = search({ diet: "nonveg", allergens: [] }, { sort: "price", limit: 20 });
+  for (const r of cheap.restaurants) assert.equal(r.top_dishes[0].price, r.cheapest_price, r.name);
+  const fast = search({ diet: "nonveg", allergens: [] }, { sort: "eta", limit: 20 });
+  for (const r of fast.restaurants) assert.equal(r.top_dishes[0].eta_minutes, r.fastest_eta_minutes, r.name);
+});
+
+test("punctuation in a search doesn't hide the food", () => {
+  assert.equal(wordsToFilters(searchSchema.parse({ query: "DOSA!!" })).query?.toLowerCase(), "dosa");
+  assert.equal(wordsToFilters(searchSchema.parse({ query: "egg-fried rice" })).query, "egg fried rice");
+  assert.equal(wordsToFilters(searchSchema.parse({ query: "!!" })).query, undefined);
+});
+
+test("a search for the cheapest dosa sorts by price, unless the caller chose an order", () => {
+  const f = (q: object) => wordsToFilters(searchSchema.parse(q));
+  assert.deepEqual([f({ query: "cheapest dosa" }).sort, f({ query: "cheapest dosa" }).query], ["price", "dosa"]);
+  assert.equal(f({ query: "cheapest dosa", sort: "eta" }).sort, "eta");
+  assert.equal(f({ query: "dosa" }).sort, "rating");
+});

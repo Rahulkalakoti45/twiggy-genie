@@ -42,7 +42,7 @@ export const searchOut = z.object({
       fastest_eta_minutes: z.number(),
       cheapest_price: z.number(),
       matching_dish_count: z.number(),
-      top_dishes: z.array(dishOut).describe("Best-rated matching dishes, already safe for the user's diet and allergens"),
+      top_dishes: z.array(dishOut).describe("Up to 4 matching dishes in the order asked for with sort (best-rated first by default), already safe for the user's diet and allergens"),
     }),
   ),
   separate_orders: z.array(z.object({

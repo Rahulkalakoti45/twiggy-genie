@@ -6,7 +6,7 @@ import type { viewCart } from "../commerce/cart";
 import { combineProfiles, STRICTNESS, type Profile } from "../commerce/guardrails";
 import type { getOrder } from "../commerce/orders";
 import type { Diet } from "../validation";
-import { agrees, isBareReference, isNo, isVague, isYes, saysOrder, statedAllergens, statedDiet, statedLimit, statedPortions, wantsBill, wantsCancel, wantsUsual } from "./intent";
+import { agrees, isBareReference, isNo, isVague, isYes, saysOrder, statedAllergens, statedDiet, statedLimit, statedPortions, unlistedAllergies, wantsBill, wantsCancel, wantsUsual } from "./intent";
 import { mentionsMoreThan, withoutSize } from "./options";
 
 /** Written by our code (never by the model) when it asks "shall I place this order?". */
@@ -16,6 +16,8 @@ export type ConfirmRequest = {
   /** "order" = the normal yes. "high_value" = the second yes, for totals above ₹2,000. */
   stage: "order" | "high_value";
   requires_high_value_ack: boolean;
+  /** Allergies of the user that the menu has no data for. */
+  unchecked?: string[];
 };
 export type TurnMetadata = {
   model?: string;
@@ -53,6 +55,7 @@ export type Decision =
   | { kind: "reconfirm_amount"; confirm: ConfirmRequest }
   | { kind: "bill" }
   | { kind: "declined" }
+  | { kind: "keep" }
   | { kind: "next"; dish: NextDish }
   | { kind: "enough" }
   | { kind: "usual"; which: "most_often" | "last"; limit: number | null }
@@ -89,11 +92,14 @@ export function decide(history: GenieMessage[], text: string, cartEmpty: boolean
   const justAsked = !!previous?.parts.some((p) => p.type === "data-asked");
   const nothingToGoOn = (isVague(text) && cartEmpty) || (isBareReference(text) && cartEmpty && history.length === 0);
   const limit = currentLimit(history, text);
+  // "Add a dessert too?" "No": the cart stays exactly as it is. A small model once took this no as a reason to swap the food.
+  const aboutPrice = limit !== null && !!previous && mentionsMoreThan(textOf(previous), limit);
+  if (justAsked && !cartEmpty && !aboutPrice && isNo(text) && !wantsCancel(text)) return { kind: "keep" };
   // Only with an empty cart: otherwise "the usual" could throw away food they already picked.
   const which = cartEmpty ? wantsUsual(text) : null;
   if (which) return { kind: "usual", which, limit };
   // "It's ₹184, over your ₹150. Go ahead?" "Yes": that settles it. The bill still points out the total.
-  const agreedToGoOver = limit !== null && !!previous && mentionsMoreThan(textOf(previous), limit) && agrees(text);
+  const agreedToGoOver = aboutPrice && agrees(text);
   return {
     kind: "agent",
     mustAsk: nothingToGoOn && !justAsked,
@@ -156,6 +162,10 @@ export function statedProfile(history: GenieMessage[], text: string): Profile {
   const said = [...history.filter((m) => m.role === "user").map(textOf), text];
   return combineProfiles(said.map((t) => ({ diet: statedDiet(t) ?? "nonveg", allergens: statedAllergens(t) })));
 }
+
+/** Allergies from this chat that the menu has no data for, so nobody can check them. */
+export const uncheckedAllergies = (history: GenieMessage[], text: string): string[] =>
+  [...new Set([...history.filter((m) => m.role === "user").map(textOf), text].flatMap(unlistedAllergies))];
 
 /** What this message adds that neither the saved profile nor the earlier chat had. */
 export function newlyStated(saved: Profile, history: GenieMessage[], text: string): GenieData["noted"] | null {

@@ -4,7 +4,7 @@ import type { LanguageModelV4 } from "@ai-sdk/provider";
 import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { currentPortions, decide, newlyStated, statedProfile, stillToOrder, type ConfirmRequest, type GenieMessage } from "../src/lib/genie/gate";
-import { isBareReference, isVague, isYes, replyLanguage, statedAllergens, statedDiet, statedLimit, statedPortions, wantsCancel } from "../src/lib/genie/intent";
+import { isBareReference, isNo, isVague, isYes, replyLanguage, statedAllergens, statedDiet, statedLimit, statedPortions, unlistedAllergies, wantsCancel, wantsSorted } from "../src/lib/genie/intent";
 import { configuredModels, rateLimitWait, withFallback } from "../src/lib/genie/models";
 import { asksForYes, claimsAdded, matchingOptions, namesIn, optionsFor } from "../src/lib/genie/options";
 import { forEars } from "../src/components/voice";
@@ -297,7 +297,7 @@ test("the reply language follows the user, not the food", () => {
 test("the prompt only mentions ask_user when the turn has it", () => {
   const u = { diet: "veg", allergens: [], city: "Pune", default_budget: 500 } as unknown as Parameters<typeof buildPrompt>[0];
   const cart = { empty: true } as Parameters<typeof buildPrompt>[1];
-  const rules = { limit: null, limitIsFirm: true, stated: { diet: "nonveg" as const, allergens: [] }, portions: null };
+  const rules = { limit: null, limitIsFirm: true, stated: { diet: "nonveg" as const, allergens: [] }, unchecked: [], sort: null, portions: null };
   const prompt = (mustAsk: boolean, mayAsk: boolean) => buildPrompt(u, cart, rules, "English", { mustAsk, mayAsk }, { offers: [{ cuisine: "Chinese", from: 184 }], notSold: ["Biryani"] });
   assert.match(prompt(true, true), /only tool is ask_user/);
   assert.doesNotMatch(prompt(true, true), /ACT when/);
@@ -350,6 +350,10 @@ test("a spoken reply is short, in the language the user spoke, and always asks f
   assert.match(forEars(confirm("order", 272), "hi-IN"), /कुल 272 रुपये। ऑर्डर कर दूँ\? हाँ बोलिए।$/);
   assert.match(forEars(confirm("high_value", 2400), "en-IN"), /big order.*2400 rupees.*once more/);
   assert.ok(!forEars(confirm("order", 272), "en-IN").includes("cnf_"));
+  const risky: GenieMessage = confirm("order", 272);
+  const last = risky.parts.at(-1)!;
+  if (last.type === "data-confirm") last.data.unchecked = ["mushrooms"];
+  assert.match(forEars(risky, "en-IN"), /can't check this food for mushrooms.*Shall I order it/, "the warning is spoken before the question");
 });
 
 test("a real voice order in Telugu: what the browser heard counts as a yes to the bill", () => {
@@ -406,4 +410,65 @@ test("after the first of two separate orders, Genie knows what is left, and a ye
   for (const t of ["yes", "haan", "sare", "Yes, add Gulab Jamun"]) assert.equal(decide(asked, t, true).kind, "next", t);
   for (const t of ["No, that's all", "no", "vaddu"]) assert.equal(decide(asked, t, true).kind, "enough", t);
   assert.equal(decide(asked, "no, a brownie instead", true).kind, "agent");
+});
+
+// 26 Dec: about 250 everyday messages were run through the rules. These are the ones that were read wrongly.
+test("everyday ways to state a limit", () => {
+  const cases: [string, number | null | undefined][] = [
+    ["under 2k", 2000], ["under 1.5k", 1500], ["max of 300", 300], ["at most 250", 250], ["not over 300", 300], ["cheaper than 200", 200],
+    ["don’t exceed 400", 400], ["don't go over 500", 500], ["under three hundred", 300], ["under a thousand", 1000],
+    ["at most 2 dosas", undefined], ["under 2 km", undefined], ["over 300", undefined], ["under 300.", 300],
+  ];
+  for (const [text, want] of cases) assert.equal(statedLimit(text), want, text);
+});
+
+test("everyday ways to state an allergy or a diet", () => {
+  const cases: [string, string[]][] = [
+    ["no groundnuts", ["peanut"]], ["allergic to cashews", ["tree_nut"]], ["seafood allergy", ["shellfish"]], ["avoid all nuts", ["peanut", "tree_nut"]],
+    ["eggless cake", ["egg"]], ["alergic to penuts", ["peanut"]], ["allergies - soy, egg", ["egg", "soy"]], ["it must not contain egg", ["egg"]],
+    ["peanuts make me sick", ["peanut"]], ["I have celiac disease", ["gluten"]], ["allergic to paneer", ["dairy"]], ["I'm vegan", ["dairy", "egg"]],
+    ["no paneer please", []], ["butter chicken", []], ["I don't have a peanut allergy", []], ["I'm not vegan", []], ["cashew curry", []],
+  ];
+  for (const [text, want] of cases) assert.deepEqual(statedAllergens(text).sort(), want, text);
+  for (const t of ["no meat please", "only veg", "pure veg", "I don't eat meat", "I'm vegan", "nenu vegetarian"]) assert.equal(statedDiet(t), "veg", t);
+  for (const t of ["non-veg only", "only non veg", "not only veg", "I want meat", "I'm not vegetarian"]) assert.equal(statedDiet(t), null, t);
+});
+
+test("everyday ways to say yes, no, or that they have no idea", () => {
+  for (const t of ["theek hai", "ठीक है", "haan bhai", "perfect", "of course", "do it", "yes sir", "k", "I confirm"]) assert.ok(isYes(t), t);
+  for (const t of ["ok?", "of course not", "not perfect", "do it later", "is it ok?", "thing"]) assert.ok(!isYes(t), t);
+  for (const t of ["no thanks", "never mind", "forget it", "nahi chahiye", "maybe later"]) { assert.ok(isNo(t), t); assert.ok(!isYes(t), t); }
+  for (const t of ["what should I eat?", "what do you suggest", "feed me", "idk", "not sure what to eat"]) assert.ok(isVague(t), t);
+  for (const t of ["what can you do", "what do you have in biryani"]) assert.ok(!isVague(t), t);
+});
+
+// "I am allergic to mushrooms" used to be ignored without a word, because the dataset has no such allergen.
+test("an allergy that the menu doesn't list is noticed, so Genie can warn", () => {
+  const cases: [string, string[]][] = [
+    ["I am allergic to mushrooms, get me something for dinner", ["mushrooms"]], ["fish allergy", ["fish"]], ["allergic to egg and fish", ["fish"]],
+    ["I have a sesame seed allergy", ["sesame seed"]], ["severe allergy to kiwi fruit", ["kiwi fruit"]], ["मुझे मशरूम से एलर्जी है", ["mushroom"]],
+    ["allergic to soy, chinese food please", []], ["allergic to shellfish", []], ["allergic to milk products", []], ["I'm not allergic to anything", []],
+    ["I don't have a fish allergy", []], ["fish fry please", []], ["allergic to egg, chicken biryani please", []],
+  ];
+  for (const [text, want] of cases) assert.deepEqual(unlistedAllergies(text), want, text);
+
+  const item = { dish_id: "D1", name: "Fish Fry (Large)", veg_type: "nonveg", jain_friendly: false, allergens: [] };
+  assert.equal(unsafeItems({ items: [item] }, { diet: "nonveg", allergens: [] }, ["fish"]).length, 1, "the name says fish");
+  assert.equal(unsafeItems({ items: [item] }, { diet: "nonveg", allergens: [] }, ["mushrooms"]).length, 0);
+});
+
+test("cheapest and fastest are sorted by code", () => {
+  assert.equal(wantsSorted("cheapest dosa please"), "price");
+  assert.equal(wantsSorted("what's the fastest food I can get?"), "eta");
+  assert.equal(wantsSorted("dosa under 200"), null);
+});
+
+test("'no' to a question never changes the cart", () => {
+  const asked = (question: string): GenieMessage[] => [{ id: "1", role: "assistant", parts: [{ type: "text", text: question }, { type: "data-asked", data: { question } }] }];
+  for (const t of ["vaddu", "no", "no thanks", "nahi chahiye", "No, keep this one"]) assert.equal(decide(asked("Add Pani Puri too?"), t, false).kind, "keep", t);
+  assert.equal(decide(asked("Add Pani Puri too?"), "no", true).kind, "agent", "an empty cart has nothing to keep");
+  assert.equal(decide(asked("Add Pani Puri too?"), "cancel my order", false).kind, "agent", "that is about a placed order");
+  assert.equal(decide(asked("Add Pani Puri too?"), "no, idli", false).kind, "agent");
+  assert.equal(decide([user("dosa under 150"), ...asked("It's ₹184. Go ahead?")], "no", false).kind, "agent", "the cart is over their limit, so it must change");
+  assert.equal(decide(asked("Start a new cart?"), "Yes, start a new cart", false).kind, "agent");
 });

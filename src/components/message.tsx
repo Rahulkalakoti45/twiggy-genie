@@ -135,6 +135,11 @@ export function Bill({ bill, children }: { bill: any; children?: React.ReactNode
           {bill.over_stated_limit ? <p className="mt-1 text-sm font-semibold text-chilli">Above the {rupees(bill.over_stated_limit)} you mentioned</p>
             : bill.over_budget && <p className="mt-1 text-sm font-semibold text-chilli">Over your usual {rupees(bill.budget)} budget</p>}
         </div>
+        {bill.unchecked_allergies && (
+          <p className="rounded-2xl bg-tint px-4 py-3 text-sm">
+            <strong className="font-bold text-chilli">We can&apos;t check for {bill.unchecked_allergies.join(" or ")}.</strong> Our menus don&apos;t list it. Ask the restaurant before you eat this.
+          </p>
+        )}
         {children}
       </div>
     </section>

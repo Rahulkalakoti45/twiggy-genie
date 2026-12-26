@@ -11,6 +11,10 @@ export type TurnRules = {
   limit: number | null;
   limitIsFirm: boolean;
   stated: Profile;
+  /** Allergies the menu has no data for. We warn about them, and refuse dishes with that food in their name. */
+  unchecked: string[];
+  /** "Cheapest" or "fastest" in this message. */
+  sort: "price" | "eta" | null;
   /** Not enforced, only repeated to the model every turn: "2 dosas and an idli" has no single right number. */
   portions: number | null;
 };
@@ -40,12 +44,13 @@ export async function connectTwiggy(mcpUrl: string, token: string) {
   }
 
   /** Call a tool under this chat's rules. The server's own checks still apply underneath. */
-  async function callWithRules(name: string, args: Record<string, unknown>, { limit, limitIsFirm, stated }: TurnRules): Promise<ToolOutput> {
+  async function callWithRules(name: string, args: Record<string, unknown>, { limit, limitIsFirm, stated, unchecked, sort }: TurnRules): Promise<ToolOutput> {
     switch (name) {
       case "search_restaurants": {
         const exclude = [...new Set([...((args.exclude_allergens as string[]) ?? []), ...stated.allergens])];
         return call(name, {
           ...args,
+          ...(sort && { sort }),
           ...(exclude.length && { exclude_allergens: exclude }),
           ...(stated.diet !== "nonveg" && { diet: stated.diet }),
         });
@@ -55,15 +60,16 @@ export async function connectTwiggy(mcpUrl: string, token: string) {
       case "add_to_cart": {
         const out = await call(name, args);
         const added = (out.added as { dish_id: string } | undefined)?.dish_id;
-        const problem = unsafeItems(out.cart, stated).find((i) => i.dish_id === added);
+        const problem = unsafeItems(out.cart, stated, unchecked).find((i) => i.dish_id === added);
         if (!problem) return out;
         const undone = await call("update_cart_item", { dish_id: added, quantity: 0 });
         return { ...blocked([problem.reason]), cart: undone.cart };
       }
       case "preview_order": {
-        const problems = unsafeItems(await call("view_cart"), stated);
+        const problems = unsafeItems(await call("view_cart"), stated, unchecked);
         if (problems.length) return blocked(problems.map((p) => p.reason));
-        return enforceLimit(await call(name, args), limit, limitIsFirm);
+        const bill = enforceLimit(await call(name, args), limit, limitIsFirm);
+        return unchecked.length && !bill.error ? { ...bill, unchecked_allergies: unchecked } : bill;
       }
       default:
         return call(name, args);
@@ -131,12 +137,16 @@ const blocked = (reasons: string[]): ToolOutput => ({
   },
 });
 
+/** Which of these foods a dish has in its name: "Fish Fry" → fish. */
+export const foodsIn = (name: string, foods: string[]) => foods.filter((food) => name.toLowerCase().includes(food.replace(/(?:es|s)$/, "")));
+
 /** Cart items that break an allergy or diet mentioned only in chat. */
-export function unsafeItems(cart: unknown, stated: Profile) {
+export function unsafeItems(cart: unknown, stated: Profile, unchecked: string[] = []) {
   const items = (cart as { items?: (DishFacts & { dish_id: string })[] } | undefined)?.items ?? [];
   return items.flatMap((i) => {
-    const violations = checkDish(stated, i);
-    return violations.length ? [{ dish_id: i.dish_id, reason: violations.map((v) => v.message).join("; ") }] : [];
+    const named = foodsIn(i.name, unchecked);
+    const reasons = [...checkDish(stated, i).map((v) => v.message), ...named.map((food) => `${i.name} is made with ${food}`)];
+    return reasons.length ? [{ dish_id: i.dish_id, reason: reasons.join("; ") }] : [];
   });
 }
 

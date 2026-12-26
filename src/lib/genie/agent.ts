@@ -5,6 +5,7 @@
 //   reconfirm_amount  first "yes" to a total above ₹2,000 → we ask again
 //   bill              "show me the bill" → preview, no LLM needed
 //   declined          "no", "cancel it" to a bill → nothing is ordered, the cart stays, no LLM needed
+//   keep              "no" to any other question, with food in the cart → the cart stays, and we show it, no LLM needed
 //   next              "yes" to the second dish of a request that needed two orders → added and shown, no LLM needed
 //   usual             "my usual", "same as last time" → their past order, checked again, no LLM needed
 //   agent             everything else → the LLM works with the MCP tools, minus place_order
@@ -18,12 +19,12 @@ import { cuisinesFor } from "../commerce/search";
 import { eatersOf } from "../commerce/eaters";
 import { getUsual } from "../commerce/usual";
 import { HIGH_VALUE_THRESHOLD } from "../commerce/guardrails";
-import { currentPortions, decide, isErrorOutput, newlyStated, NEXT_YES, statedProfile, stillToOrder, textOf, type CartView, type ConfirmRequest, type GenieMessage, type OrderView, type TurnMetadata } from "./gate";
+import { currentPortions, decide, isErrorOutput, newlyStated, NEXT_YES, statedProfile, stillToOrder, textOf, uncheckedAllergies, type CartView, type ConfirmRequest, type GenieMessage, type OrderView, type TurnMetadata } from "./gate";
 import { rupees } from "../money";
-import { replyLanguage } from "./intent";
-import { asksForYes, claimsAdded, matchingOptions, namedIn, namesIn, optionsFor } from "./options";
+import { replyLanguage, wantsSorted } from "./intent";
+import { asksForYes, claimsAdded, matchingOptions, namedIn, namesIn, optionsFor, withoutSize } from "./options";
 import { buildPrompt } from "./prompt";
-import { connectTwiggy, historyForModel, type ToolOutput, type TurnRules, type Twiggy } from "./tools";
+import { connectTwiggy, foodsIn, historyForModel, type ToolOutput, type TurnRules, type Twiggy } from "./tools";
 
 const MAX_STEPS = 10;
 const HISTORY_MESSAGES = 12;
@@ -71,6 +72,8 @@ export function runTurn(input: TurnInput) {
           limit: decision.kind === "agent" || decision.kind === "usual" ? decision.limit : null,
           limitIsFirm: decision.kind === "agent" && decision.limitIsFirm,
           stated: statedProfile(input.history, input.text),
+          unchecked: uncheckedAllergies(input.history, input.text),
+          sort: wantsSorted(input.text),
           portions: currentPortions(input.history, input.text),
         };
 
@@ -88,7 +91,8 @@ export function runTurn(input: TurnInput) {
           if (decision.kind === "place") {
             placing = true;
             await place(writer, twiggy, input.history, decision.confirm, rules, stats);
-          } else if (decision.kind === "bill") {
+          } else if (decision.kind === "bill" || decision.kind === "keep") {
+            if (decision.kind === "keep") say(writer, "Okay, your cart stays as it is.");
             const preview = await callAndShow(writer, twiggy, rules, stats, "preview_order", {});
             if (isErrorOutput(preview)) say(writer, preview.error.message);
             else showPreview(writer, preview);
@@ -180,6 +184,7 @@ async function think(
   await endTurn(writer, twiggy, stats, input.user, steps, { rules, mustAsk: decision.mustAsk, cuisines });
 }
 
+const NEW_CART = ["Yes, start a new cart", "No, keep this one"];
 type Steps = Awaited<ReturnType<typeof streamText<ToolSet>>["steps"]>;
 
 /** What ends the turn is written by code, so the question the user says "yes" to is always ours. */
@@ -189,21 +194,26 @@ async function endTurn(
 ) {
   const last = steps.at(-1);
   const inputOf = (tool: string) => last?.toolCalls.find((c) => c.toolName === tool)?.input as Record<string, unknown> | undefined;
-  const ask = (question: string, options: string[]) => writer.write({ type: "data-asked", data: { question, options } });
+  const safe = (name: string) => !foodsIn(name, rules.unchecked).length; // no "Fish Fry" button for a fish allergy
+  const ask = (question: string, options: string[]) => writer.write({ type: "data-asked", data: { question, options: options.filter(safe) } });
 
   const preview = last?.toolResults.find((r) => r.toolName === "preview_order")?.output as ToolOutput | undefined;
   if (preview && !isErrorOutput(preview)) {
     const { note } = (inputOf("preview_order") ?? {}) as { note?: string };
-    if (note?.trim()) say(writer, note.trim());
+    if (note?.trim() && !describesOtherFood(note, preview, steps)) say(writer, note.trim());
     return showPreview(writer, preview);
   }
 
+  // "That dish is from another restaurant. Shall I clear your cart?" is a yes or no question, whatever buttons the model gave it.
+  const otherShop = steps.some((s) => s.toolResults.some((r) => isErrorOutput(r.output) && r.output.error.code === "CART_HAS_OTHER_RESTAURANT"));
+  const asksForNewCart = (question: string) => otherShop && /\?\s*$/.test(question) && /\b(cart|replace|switch|start (over|a new)|clear)\b/i.test(question);
   // Everything the model may truthfully offer: cuisines on sale here, and what the tools just returned.
-  const names = [...cuisines, ...namesIn(steps.flatMap((s) => s.toolResults.map((r) => r.output as ToolOutput)))];
+  const names = [...cuisines, ...namesIn(steps.flatMap((s) => s.toolResults.map((r) => r.output as ToolOutput)))].filter(safe);
   const asked = inputOf("ask_user") as { question?: string; options?: string[] } | undefined;
   if (asked?.question) {
     const options = asked.options ?? [];
     say(writer, asked.question);
+    if (asksForNewCart(asked.question)) return ask(asked.question, NEW_CART);
     return ask(asked.question, mustAsk ? options : matchingOptions(asked.question, options, names));
   }
 
@@ -218,8 +228,16 @@ async function endTurn(
     say(writer, question);
     return ask(question, namedIn(text, names));
   }
+  if (asksForNewCart(text)) return ask(text, NEW_CART);
   const options = optionsFor(text, names, rules.limit);
   if (options) ask(text, options);
+}
+
+/** "Swapped it for 2 Pav Bhaji" above a bill for Pani Puri: a wrong note is worse than none. The bill itself is always right. */
+function describesOtherFood(note: string, preview: ToolOutput, steps: Steps): boolean {
+  const billed = (preview.items as { name: string }[]).map((i) => withoutSize(i.name));
+  const found = steps.flatMap((s) => s.toolResults.flatMap((r) => ((r.output as { restaurants?: { top_dishes?: { name: string }[] }[] }).restaurants ?? []).flatMap((x) => x.top_dishes ?? []))).map((d) => withoutSize(d.name));
+  return !namedIn(note, billed).length && namedIn(note, found).length > 0 && !/\b(not?|isn['’]?t|aren['’]?t|unavailable|blocked|allerg\w*)\b/i.test(note);
 }
 
 /** Stop as soon as there's a valid preview: the next word belongs to the user. */
@@ -233,10 +251,12 @@ function showPreview(writer: Writer, p: any) {
   const overLimit = p.over_stated_limit ? ` That's above the ${rupees(p.over_stated_limit)} you mentioned earlier.` : "";
   const items = p.items.map((i: any) => `${i.quantity} × ${i.name} (${rupees(i.line_total)})`).join(", ");
   const budget = p.over_budget && !overLimit ? ` That's over your usual ${rupees(p.budget)} budget.` : "";
-  say(writer, `${items} from ${p.restaurant.name}.\nTotal ${rupees(p.total)}, about ${p.eta_minutes} min, to ${p.address}.${overLimit}${budget}\n\nShall I place this order? Reply "yes" to confirm.`);
+  const unchecked: string[] = p.unchecked_allergies ?? [];
+  const warning = unchecked.length ? `\n\nPlease note: our menus don't list ${unchecked.join(" or ")}, so I can't check this food for your allergy. Ask the restaurant before you eat it.` : "";
+  say(writer, `${items} from ${p.restaurant.name}.\nTotal ${rupees(p.total)}, about ${p.eta_minutes} min, to ${p.address}.${overLimit}${budget}${warning}\n\nShall I place this order? Reply "yes" to confirm.`);
   writer.write({
     type: "data-confirm",
-    data: { confirmation_id: p.confirmation_id, total: p.total, stage: "order", requires_high_value_ack: p.requires_high_value_ack },
+    data: { confirmation_id: p.confirmation_id, total: p.total, stage: "order", requires_high_value_ack: p.requires_high_value_ack, ...(unchecked.length && { unchecked }) },
   });
 }
 

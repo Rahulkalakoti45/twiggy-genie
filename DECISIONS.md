@@ -377,3 +377,26 @@ button stays as "Show group link".
 both. Search only said that nothing matches the pair, so the model searched each dish alone, promised a restaurant with both, and took it back two messages
 later. The evals never ask for two different dishes, so they couldn't show it. Now search takes several `dishes` and answers the real question: who has
 them all, or where each one is sold (`searchTogether`). After the first order, code offers the second (`stillToOrder`), so nobody has to ask twice.
+
+## 26 Dec: a bug hunt instead of new features
+
+**About 250 everyday messages through the rules.** All tests and all 40 evals passed, so we stopped testing what we had thought of and wrote down how people
+really type. Dozens were read wrongly. The worst: "under 2k" became a limit of ₹2, so every bill was refused. "Max of 300", "at most 250" and "not over 300" were no
+limit at all. "No groundnuts", "allergic to cashews", "seafood allergy" and "alergic to peanuts" were left to the model. "Theek hai" wasn't a yes. The rules
+know these now, and each one is a test. The other direction counts too: "no paneer please" is a taste and not a dairy allergy, "ok?" is a question and
+not a yes, and "at most 2 dosas" isn't ₹2.
+
+**"I am allergic to mushrooms" was ignored without a word.** The dataset lists seven allergens and mushroom isn't one of them, so no check could fail. Genie just
+ordered. That is worse than a refusal, because the user believes it was checked. Now code finds an allergy that the menu doesn't know, the bill says "We can't
+check for mushrooms" right above the yes button, voice says it too, and a dish with that food in its name is refused. Other assistants get the same rule in the
+server instructions. We don't block everything, because then somebody with a kiwi allergy could never order. The user decides, but knows what we don't know.
+
+**A "no" that changed the cart.** In a test chat the answer to "add Pani Puri too?" was "vaddu". A small backup model took it as "something else" and replaced the food. A no to a
+question now goes past the model: the cart stays, and the bill is shown again. The same model also described food that wasn't on the bill, so a note
+that names other dishes than the bill is left out.
+
+**"Cheapest" was right by luck.** Search sorted the restaurants by price but the dishes inside each one by rating, so the cheapest dish could be missing.
+Both follow the same order now, and code asks for it when the user says "cheapest" or "fastest".
+
+**The warning was there, but nobody would have seen it.** At first it stood above the bill, and on a phone the chat scrolls to the button. It took a look at the
+real screen to notice. Lesson, again: a passing test says that something exists, not that a person sees it.

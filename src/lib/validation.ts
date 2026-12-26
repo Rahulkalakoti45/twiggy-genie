@@ -12,10 +12,11 @@ export const ALLERGEN_ALIASES: Record<string, Allergen[]> = {
   nut: ["tree_nut", "peanut"], // people say "nuts" for both, so avoid both
   nuts: ["tree_nut", "peanut"],
   peanuts: ["peanut"],
-  groundnut: ["peanut"],
+  groundnut: ["peanut"], groundnuts: ["peanut"], penut: ["peanut"], penuts: ["peanut"],
   "tree nut": ["tree_nut"],
   "tree nuts": ["tree_nut"],
   treenut: ["tree_nut"],
+  cashew: ["tree_nut"], cashews: ["tree_nut"], almond: ["tree_nut"], almonds: ["tree_nut"], walnut: ["tree_nut"], walnuts: ["tree_nut"], pistachio: ["tree_nut"], pistachios: ["tree_nut"],
   milk: ["dairy"],
   lactose: ["dairy"],
   wheat: ["gluten"],
@@ -23,7 +24,7 @@ export const ALLERGEN_ALIASES: Record<string, Allergen[]> = {
   prawn: ["shellfish"],
   prawns: ["shellfish"],
   shrimp: ["shellfish"],
-  crab: ["shellfish"],
+  crab: ["shellfish"], crabs: ["shellfish"], lobster: ["shellfish"], seafood: ["shellfish"],
   soya: ["soy"],
   // Hindi and Telugu words in English letters, as people type them and as speech recognition writes them.
   moongfali: ["peanut"], mungfali: ["peanut"], mumfali: ["peanut"], palli: ["peanut"], pallilu: ["peanut"], verusenaga: ["peanut"],

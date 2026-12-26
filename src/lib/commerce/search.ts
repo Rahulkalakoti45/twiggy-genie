@@ -41,6 +41,7 @@ const MEANING: Record<string, Partial<SearchInput>> = {
   sweet: { cuisine: "Desserts" }, meetha: { cuisine: "Desserts" }, dessert: { cuisine: "Desserts" },
   spicy: { min_spice: 3 }, hot: { min_spice: 3 }, teekha: { min_spice: 3 },
   mild: { max_spice: 2 }, light: { max_spice: 2 },
+  cheap: { sort: "price" }, cheapest: { sort: "price" }, sasta: { sort: "price" }, fastest: { sort: "eta" }, quickest: { sort: "eta" }, quick: { sort: "eta" },
 };
 
 /** "Dosas" → "dosa". Search matches parts of words, so the singular finds both. */
@@ -50,8 +51,9 @@ const singular = (word: string) => word.toLowerCase().replace(/([a-z]{3,}[^s])s$
  * No dish is called "spicy" or "vegetarian", so an assistant that searches for "spicy veg dosas"
  * would find nothing. Such words become filters, unless the caller set that filter.
  */
-export function wordsToFilters(f: SearchInput): SearchInput {
-  const words = (f.query ?? "").split(/\s+/).filter(Boolean).map(singular);
+export function wordsToFilters(said: SearchInput): SearchInput {
+  const f = { ...said, query: said.query?.replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim() || undefined }; // "Dosa!!", "egg-fried rice"
+  const words = (f.query ?? "").split(" ").filter(Boolean).map(singular);
   if (!words.length) return f;
   const known = (w: string) => Object.hasOwn(MEANING, w);
   const implied: Partial<SearchInput> = Object.assign({}, ...words.filter(known).map((w) => MEANING[w]));
@@ -61,12 +63,20 @@ export function wordsToFilters(f: SearchInput): SearchInput {
   }
   const rest = words.filter((w) => !known(w)).join(" ") || undefined;
   if (rest && implied.cuisine) return f; // "Sweet Kitchen 36" is a restaurant, not a wish for dessert
-  const set = Object.fromEntries(Object.entries(f).filter(([, v]) => v !== undefined));
-  return { ...implied, ...set, query: rest } as SearchInput;
+  const set = Object.fromEntries(Object.entries(f).filter(([k, v]) => v !== undefined && !(k === "sort" && v === "rating"))); // "rating" is only the default
+  return { sort: "rating", ...implied, ...set, query: rest } as SearchInput;
 }
 
 /** Parts of words count ("dosa" in "dosas"), but "Dosa Junction 7" must not find "Dosa Junction 97". */
 const mentions = (text: string, word: string) => (/^\d+$/.test(word) ? text.split(/\s+/).includes(word) : text.includes(word));
+
+/** Dishes follow the same order as the restaurants: "cheapest" must show the cheapest dish, not only the cheapest place. */
+type DishView = ReturnType<typeof dishView>;
+const DISH_ORDER: Record<SearchInput["sort"], (a: DishView, b: DishView) => number> = {
+  rating: (a, b) => b.rating - a.rating,
+  eta: (a, b) => a.eta_minutes - b.eta_minutes || b.rating - a.rating,
+  price: (a, b) => a.price - b.price || b.rating - a.rating,
+};
 
 type Located = { lat: number; lng: number };
 
@@ -124,7 +134,7 @@ function matchCatalogue(
       fastest_eta_minutes: Math.min(...views.map((v) => v.eta_minutes)),
       cheapest_price: Math.min(...views.map((v) => v.price)),
       matching_dish_count: views.length,
-      top_dishes: [...views].sort((a, b) => b.rating - a.rating).slice(0, 4),
+      top_dishes: [...views].sort(DISH_ORDER[f.sort]).slice(0, 4),
     }];
   });
 
@@ -268,7 +278,8 @@ export function searchTogether(restaurants: Restaurant[], dishes: Dish[], profil
   };
 }
 
-export async function searchRestaurants(user: User, raw: SearchInput) {
+export async function searchRestaurants(user: User, said: SearchInput) {
+  const raw = said.dishes?.length === 1 ? { ...said, query: said.dishes[0], dishes: undefined } : said; // one dish is a normal search
   const input = wordsToFilters(raw);
   const city = input.city ? normalizeCity(input.city) : user.city;
   if (!city) throw new CommerceError("UNKNOWN_CITY", `We don't deliver in ${input.city}`, 400);
@@ -277,9 +288,9 @@ export async function searchRestaurants(user: User, raw: SearchInput) {
   }
   const [{ restaurants, dishes }, eaters] = await Promise.all([loadCity(city), eatersOf(user)]);
   const filters_applied = { ...input, diet: input.diet ?? eaters.diet, allergens: [...new Set([...eaters.allergens, ...(input.exclude_allergens ?? [])])] };
-  if (input.dishes && input.dishes.length > 1) return { city, filters_applied, ...searchTogether(restaurants, dishes, eaters, user, input, input.dishes) };
+  if (input.dishes) return { city, filters_applied, ...searchTogether(restaurants, dishes, eaters, user, input, input.dishes) };
 
-  const found = filterCatalogue(restaurants, dishes, eaters, user, input.dishes ? { ...input, query: input.dishes[0] } : input);
+  const found = filterCatalogue(restaurants, dishes, eaters, user, input);
   const several = splitDishes(raw.query);
   if (!found.count && several.length > 1) return { city, filters_applied, ...searchTogether(restaurants, dishes, eaters, user, raw, several) };
 

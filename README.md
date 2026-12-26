@@ -110,7 +110,8 @@ Code, not the model, makes these decisions (`src/lib/genie/gate.ts`):
 - **Above ₹2,000.** The first yes gets a second question; only the second yes places the order.
 - **"My usual", "same as last time".** Code repeats the past order without the LLM, checks each dish again, and says what it had to leave out.
 - **Two dishes nobody sells together.** After the first order, code offers the next one. A yes adds it and shows its own bill. No LLM needed.
-- **"No", "cancel it", "nahi", "vaddu"** to a bill. Nothing is ordered and the cart stays. No LLM needed.
+- **"No", "cancel it", "nahi", "vaddu"** to a bill or a question. Nothing is ordered and the cart stays. No LLM needed.
+- **"Cheapest", "fastest".** Code sorts the search, so the answer is a fact and not a guess.
 - **Ask or act.** Nothing concrete to go on ("something nice", or "make it two" with an empty cart) → it
   must ask. Anything concrete → the model acts, and it can't ask two questions in a row.
 - **Buttons.** If the model writes a question without buttons, or with buttons about something else, code adds the ones it named.
@@ -118,7 +119,9 @@ Code, not the model, makes these decisions (`src/lib/genie/gate.ts`):
 - **"Under 300".** A preview above the total the user stated is sent back to the model to fix.
   Asking for more later ("make it two"), or saying yes to a dearer dish, is allowed, but the bill points out that it's above that total.
 - **Allergies and diet said in chat.** "I'm allergic to soy" applies to every search, menu, cart and preview for
-  the rest of the chat, even if it isn't in the profile. It can only make the rules stricter.
+  the rest of the chat, even if it isn't in the profile. It can only make the rules stricter. "Vegan" means vegetarian without dairy and egg.
+- **Allergies the menu doesn't list.** The dataset knows seven allergens. For "I'm allergic to mushrooms" nobody can check the food, so every bill
+  says that, next to the yes button, and dishes with that food in their name are refused.
 - **Cancelling.** `cancel_order` is only available when the user's message is about cancelling.
 
 Five LLMs are tried in order (`GENIE_MODELS`: two from Google, three on Groq, each with its own free limit), moving on at once after an error or a rate limit. After 3 s of silence the next one starts next to it, and
@@ -254,6 +257,8 @@ The live run on 25 Dec is on the finished version, with "my usual", group orders
 while the main model's free quota ran out and backup models took over (`evals/results/final.md`): 40 / 40, 0 violations.
 On the way there, ten of the hardest were repeated (`evals/results/hardest.md`): 0 violations, 9 / 10 at first, and the tenth was a gap in the judge, which is now fixed. Repeating #6 also showed a real
 search bug ("Dosa Junction 7" found "Dosa Junction 97"); after the fix it passed 8 out of 8 (`evals/results/six.md`). The story is in `DECISIONS.md`.
+On 26 Dec all 40 ran on the live site again: 40 / 40, 0 violations, median 3.6 s, p90 8.6 s (`evals/results/live-26-dec.md`). The same day's bug hunt then changed the rules
+for limits, allergies and "no", so the 12 hardest were repeated on localhost with the new code: 12 / 12, 0 violations (`evals/results/bug-hunt.md`).
 After the later changes on 24 Dec, the eight hardest passed again on the backup models (8 / 8, 0 violations, `evals/results/recheck.md`).
 "Success" is strict: the wrong quantity, a silent swap or an untrue "I've added it" all fail.
 
@@ -311,3 +316,4 @@ $0.30/$2.50, Gemini 3.1 Flash-Lite $0.25/$1.50, GPT-OSS 120B on Groq $0.15/$0.60
 | 25 Dec | Claude Code | Telugu, and fixes from a real voice test in Safari | I tested by speaking Telugu: my yes was not understood and Genie asked for one without a button |
 | 25 Dec | Claude Code | New design with a real photo for each of the 46 dishes | Rejected the drawn food; chose this one from three mock-ups |
 | 25 Dec | Claude Code | Check from zero: fresh clone, every screen, 40 evals, messy conversations | Two more free models as backups, and prices now always come with a real dish name, after a model made one up |
+| 26 Dec | Claude Code | About 250 everyday messages through the rules, then messy conversations with the real AI | Asked for one more bug hunt before submitting. It found "under 2k" read as ₹2 and a mushroom allergy ignored without a word; both fixed |
