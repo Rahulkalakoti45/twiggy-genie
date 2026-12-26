@@ -108,7 +108,7 @@ function JoinForm({ path, host, onJoined }: { path: string; host: string; onJoin
   }
   return (
     <form onSubmit={join} className="max-w-xl space-y-5">
-      <label className="block space-y-1 text-sm font-medium">Your name<input name="name" required maxLength={24} autoComplete="given-name" className="field" /></label>
+      <label className="block text-sm font-medium">Your name<input name="name" required maxLength={24} autoComplete="given-name" className="field" /></label>
       <DietField />
       <AllergyField />
       <p className="text-sm text-muted">{host === "Your friend" ? "Everybody" : `${host} and everybody`} with this link will see your name, diet and allergies.</p>

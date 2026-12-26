@@ -134,7 +134,7 @@ export function GroupDialog({ user, group, onStarted, onClose }: { user: PublicU
           <li>From then on, only dishes that everybody can eat are shown and ordered.</li>
           <li>You check the bill and say yes. Everybody sees their own share.</li>
         </ul>
-        <label className="block space-y-1 text-sm font-medium">Your name, as friends see it
+        <label className="block text-sm font-medium">Your name, as friends see it
           <input name="name" data-focus required maxLength={24} autoComplete="given-name" defaultValue={user.name === "Guest" ? "" : user.name.split(" ")[0].slice(0, 24)} className="field" />
         </label>
         <p className="text-sm text-muted">Everybody with the link sees the group’s names, diets and allergies. Your address stays private.</p>

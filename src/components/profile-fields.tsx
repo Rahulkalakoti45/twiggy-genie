@@ -12,7 +12,7 @@ type Values = { diet: Diet; allergens: string[]; city: string; default_budget: n
 
 export function DietField({ value }: { value?: Diet }) {
   return (
-    <label className="block space-y-1 text-sm font-medium">
+    <label className="block text-sm font-medium">
       Diet
       <select name="diet" defaultValue={value ?? "veg"} className="field">
         {DIETS.map((d) => <option key={d} value={d}>{DIET_LABEL[d]}</option>)}
@@ -43,7 +43,7 @@ export function ProfileFields({ values }: { values?: Values }) {
     <>
       <div className="grid grid-cols-2 gap-3">
         <DietField value={values?.diet} />
-        <label className="space-y-1 text-sm font-medium">
+        <label className="text-sm font-medium">
           City
           <select name="city" defaultValue={values?.city ?? "Bengaluru"} className="field">
             {CITY_NAMES.map((c) => <option key={c}>{c}</option>)}
@@ -51,7 +51,7 @@ export function ProfileFields({ values }: { values?: Values }) {
         </label>
       </div>
       <AllergyField value={values?.allergens} />
-      <label className="block space-y-1 text-sm font-medium">
+      <label className="block text-sm font-medium">
         Usual budget per order (₹)
         <input name="default_budget" type="number" min={1} max={100000} required defaultValue={values?.default_budget ?? 500} className="field" />
       </label>

@@ -114,7 +114,8 @@ export function OrderPanel({ order, showPhotos, onOrder }: { order: OrderView; s
           {order.status === "CANCELLED" ? <p role="status" className="mt-4 font-semibold">This order was cancelled.</p> : (
             <>
               <Ride order={order} />
-              <ol role="status" className="mt-5">
+              <p role="status" className="sr-only">{STAGES[reached]?.[1]}</p>
+              <ol className="mt-5">
                 {STAGES.map(([status, label], i) => {
                   const at = order.timeline.find((t) => t.status === status)?.at;
                   return (

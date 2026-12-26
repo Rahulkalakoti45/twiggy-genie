@@ -57,9 +57,9 @@ export function ProfileDialog({ user, onSaved, onClose }: { user: PublicUser; on
   return (
     <Dialog title="Your profile" onClose={onClose}>
       <form onSubmit={save} className="space-y-4">
-        <label className="block space-y-1 text-sm font-medium">Name<input name="name" required maxLength={100} defaultValue={user.name} className="field" /></label>
+        <label className="block text-sm font-medium">Name<input name="name" required maxLength={100} defaultValue={user.name} className="field" /></label>
         <ProfileFields values={user} />
-        <label className="block space-y-1 text-sm font-medium">Delivery address<input name="address" maxLength={300} defaultValue={user.address} className="field" /></label>
+        <label className="block text-sm font-medium">Delivery address<input name="address" maxLength={300} defaultValue={user.address} className="field" /></label>
         {error && <p role="alert" className="text-sm font-medium text-chilli">{error}</p>}
         <div className="flex justify-between gap-3">
           <button type="button" onClick={logout} className="btn btn-quiet">Log out</button>

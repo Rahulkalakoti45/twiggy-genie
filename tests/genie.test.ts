@@ -472,3 +472,12 @@ test("'no' to a question never changes the cart", () => {
   assert.equal(decide([user("dosa under 150"), ...asked("It's ₹184. Go ahead?")], "no", false).kind, "agent", "the cart is over their limit, so it must change");
   assert.equal(decide(asked("Start a new cart?"), "Yes, start a new cart", false).kind, "agent");
 });
+
+// 26 Dec: the second Google model hung for 20 s, and each step waited for it. A second hang now costs half the patience.
+test("two silent models in a row don't keep the user waiting long", async () => {
+  const started: number[] = [];
+  const noted = (inner: MockLanguageModelV4) => new MockLanguageModelV4({ modelId: inner.modelId, doStream: (o) => { started.push(Date.now()); return inner.doStream(o); } });
+  await firstText(withFallback([noted(hangs), noted(hangs), noted(answers("quick"))], undefined, { slowMs: 200, timeoutMs: 5_000, rest: new Map() }));
+  assert.ok(started[1] - started[0] >= 180, "the first one gets its full time");
+  assert.ok(started[2] - started[1] < 180, "the second one doesn't");
+});

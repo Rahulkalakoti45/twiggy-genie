@@ -129,7 +129,7 @@ Code, not the model, makes these decisions (`src/lib/genie/gate.ts`):
   says that, next to the yes button, and dishes with that food in their name are refused.
 - **Cancelling.** `cancel_order` is only available when the user's message is about cancelling.
 
-Five LLMs are tried in order (`GENIE_MODELS`: two from Google, three on Groq, each with its own free limit), moving on at once after an error or a rate limit. After 3 s of silence the next one starts next to it, and
+Five LLMs are tried in order (`GENIE_MODELS`: two from Google and three on Groq, taking turns, each with its own free limit), moving on at once after an error or a rate limit. After 2.5 s of silence the next one starts next to it, and
 the first to answer wins. A slow or rate-limited model goes to the back of the line for a minute. If all are rate-limited, Genie waits and tries once more.
 
 ```bash
@@ -217,6 +217,7 @@ All routes except `/api/eval/token`, `/api/auth/*`, `/api/groups/:code/*` and `/
 ## Tests
 
 ```bash
+npm run typecheck && npm run lint
 npm test                                   # unit tests (guardrails, ETA, search, simulator, sanitizer, Genie's rules, model fallback, rate limits, privacy, groups, the usual)
 BASE_URL=http://localhost:3000 npm run smoke   # 47 end-to-end API checks (works against the live URL too)
 BASE_URL=http://localhost:3000 npm run smoke:mcp  # 40 checks through a real MCP client
@@ -229,7 +230,7 @@ GitHub runs the types, lint, unit tests, build, both end-to-end checks and the f
 
 - **Limits** (`429 TOO_MANY_REQUESTS`): 300 calls a minute per user, 20 chat messages a minute per user, 60 new accounts and 600 group calls a minute per
   address, and 15 minutes' wait after 10 wrong passwords.
-- **Passwords** are bcrypt hashes and tokens SHA-256 hashes. Every query is parameterised. A content security policy allows scripts only from our own site.
+- **Passwords** are bcrypt hashes and tokens SHA-256 hashes. Every query is parameterised. A content security policy blocks scripts from other sites (inline scripts are allowed, because Next.js uses them).
 - **The AI company** gets the chat, diet, allergies, city, budget and cart, but we never add the name, email or address. `/privacy` says so to users.
 - **If a release is bad:** in Vercel, *Deployments* → the last good one → *Promote* brings it back without a new build. The schema only ever adds
   things (`IF NOT EXISTS`), so older code keeps working with it. Every deployment applies it before building (`vercel.json`).
@@ -262,8 +263,9 @@ The live run on 25 Dec is on the finished version, with "my usual", group orders
 while the main model's free quota ran out and backup models took over (`evals/results/final.md`): 40 / 40, 0 violations.
 On the way there, ten of the hardest were repeated (`evals/results/hardest.md`): 0 violations, 9 / 10 at first, and the tenth was a gap in the judge, which is now fixed. Repeating #6 also showed a real
 search bug ("Dosa Junction 7" found "Dosa Junction 97"); after the fix it passed 8 out of 8 (`evals/results/six.md`). The story is in `DECISIONS.md`.
-On 26 Dec all 40 ran on the live site again: 40 / 40, 0 violations, median 3.6 s, p90 8.6 s (`evals/results/live-26-dec.md`). The same day's bug hunt then changed the rules
-for limits, allergies and "no", so the 12 hardest were repeated on localhost with the new code: 12 / 12, 0 violations (`evals/results/bug-hunt.md`).
+On 26 Dec a bug hunt changed the rules for limits, allergies and "no". With that code all 40 ran on the live site again: 40 / 40, 0 violations, median 4.5 s, p90 9.3 s
+(`evals/results/live-26-dec.md`). It was slower because one backup model hung, so the model order was changed. After that the 12 hardest passed on localhost,
+12 / 12 with a p90 of 4.0 s (`evals/results/bug-hunt.md`).
 After the later changes on 24 Dec, the eight hardest passed again on the backup models (8 / 8, 0 violations, `evals/results/recheck.md`).
 "Success" is strict: the wrong quantity, a silent swap or an untrue "I've added it" all fail.
 
@@ -323,3 +325,4 @@ $0.30/$2.50, Gemini 3.1 Flash-Lite $0.25/$1.50, GPT-OSS 120B on Groq $0.15/$0.60
 | 25 Dec | Claude Code | Check from zero: fresh clone, every screen, 40 evals, messy conversations | Two more free models as backups, and prices now always come with a real dish name, after a model made one up |
 | 26 Dec | Claude Code | About 250 everyday messages through the rules, then messy conversations with the real AI | Asked for one more bug hunt before submitting. It found "under 2k" read as ₹2 and a mushroom allergy ignored without a word; both fixed |
 | 26 Dec | Claude Code | Demo video: recorded the live site, edited, first draft of the script | The voice and the Claude app recording are mine. Rejected the first sound mix; it had been cleaned too hard |
+| 26 Dec | Claude Code | Full check from zero: fresh clone, 38 screens in five sizes, all 40 evals live | Asked for it before submitting. It found a backup model that hung for 20 s and made replies slow; the model order is changed |

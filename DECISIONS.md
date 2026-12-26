@@ -400,3 +400,8 @@ Both follow the same order now, and code asks for it when the user says "cheapes
 
 **The warning was there, but nobody would have seen it.** At first it stood above the bill, and on a phone the chat scrolls to the button. It took a look at the
 real screen to notice. Lesson, again: a passing test says that something exists, not that a person sees it.
+
+**A backup that hangs is worse than one that fails.** While the evals used up the quota, two replies in the chat took 10 and 24 seconds. A test of every model showed why:
+Gemini 3.1 Flash-Lite gave no answer for 20 seconds, and it was second in line, so every step waited for it after waiting for the first. An error is cheap, silence isn't.
+Now the two companies take turns, so a problem at Google leads to Groq next, and after the first silence each following model gets half the time. The same kind of
+requests under the same load then took 1.0 and 5.5 s. That is a small sample, and only a paid tier removes the limits themselves.

@@ -5,9 +5,12 @@ import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createGroq } from "@ai-sdk/groq";
 import type { LanguageModelV4 } from "@ai-sdk/provider";
 
-/** Best first. Each has its own free limit, so every extra one keeps Genie answering a little longer. All were tested with real orders. */
-const DEFAULT_MODELS = "google:gemini-3.5-flash-lite,google:gemini-3.1-flash-lite,groq:openai/gpt-oss-120b,groq:openai/gpt-oss-20b,groq:qwen/qwen3.8-27b";
-const SLOW_MS = 3_000; // they normally start within a second
+/**
+ * Best first, then the other company: when one Google model hangs, the other one often does too. Each has its own free limit,
+ * so every extra one keeps Genie answering a little longer. All were tested with real orders.
+ */
+const DEFAULT_MODELS = "google:gemini-3.5-flash-lite,groq:openai/gpt-oss-120b,google:gemini-3.1-flash-lite,groq:openai/gpt-oss-20b,groq:qwen/qwen3.8-27b";
+const SLOW_MS = 2_500; // they normally start within a second
 const START_TIMEOUT_MS = 12_000;
 const REST_MS = 60_000;
 const MAX_WAIT_MS = 20_000;
@@ -32,7 +35,7 @@ const resting: Resting = new Map();
 /**
  * One model made of many: the first one that starts answering wins.
  * - A model that fails is followed by the next one at once.
- * - A model that is silent for `slowMs` keeps its chance, but the next one starts next to it.
+ * - A model that is silent for `slowMs` keeps its chance, but the next one starts next to it. After that, half as long is enough.
  * - If all failed and one was only rate-limited, wait and go round once more: free limits are per minute, so a short wait beats an apology.
  * Switching happens only before the first token: once text has reached the user we don't restart the sentence with another model.
  */
@@ -56,7 +59,7 @@ export function withFallback(
         if (over || !m) return;
         const own = new AbortController();
         running.add(own);
-        const slow = setTimeout(() => { restNow(m); start(); }, slowMs);
+        const slow = setTimeout(() => { restNow(m); start(); }, next === 1 ? slowMs : slowMs / 2);
         const silent = setTimeout(() => own.abort(new Error(`${m.modelId} did not answer in ${timeoutMs}ms`)), timeoutMs);
         const done = () => { clearTimeout(slow); clearTimeout(silent); running.delete(own); };
 

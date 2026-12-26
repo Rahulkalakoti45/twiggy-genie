@@ -212,9 +212,9 @@ export function Welcome({ menu }: { menu: MenuSample[] }) {
       {form && (
         <Dialog title={form === "login" ? "Log in" : "Create your account"} onClose={() => setForm(null)}>
           <form key={form} onSubmit={submit} className="space-y-4">
-            {form === "signup" && <label className="block space-y-1 text-sm font-medium">Name<input name="name" required maxLength={100} autoComplete="name" className="field" /></label>}
-            <label className="block space-y-1 text-sm font-medium">Email<input name="email" type="email" required autoComplete="email" className="field" /></label>
-            <label className="block space-y-1 text-sm font-medium">
+            {form === "signup" && <label className="block text-sm font-medium">Name<input name="name" required maxLength={100} autoComplete="name" className="field" /></label>}
+            <label className="block text-sm font-medium">Email<input name="email" type="email" required autoComplete="email" className="field" /></label>
+            <label className="block text-sm font-medium">
               Password
               <input name="password" type="password" required minLength={form === "signup" ? 8 : 1}
                 autoComplete={form === "login" ? "current-password" : "new-password"} className="field" />
