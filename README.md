@@ -8,6 +8,11 @@ Order food from any AI assistant over MCP. Three pieces:
 
 > Live link: **https://twiggy-genie-umber.vercel.app** · Architecture: [`ARCHITECTURE.md`](ARCHITECTURE.md) · Decisions and what went wrong: [`DECISIONS.md`](DECISIONS.md)
 
+[![Watch the demo: a group order on a laptop and a friend's phone](docs/demo.jpg)](https://youtu.be/hkrW4LqRcuM)
+
+**[Watch the demo](https://youtu.be/hkrW4LqRcuM)** (2:46): an order in Genie, the same tools inside the Claude app, a blocked allergy that stays blocked, a friend ordering
+from a phone, and eight attacks on the live server. Recorded on the live site; some waiting time is shortened.
+
 ## Try it
 
 **In a hurry?** [Try to break it](https://twiggy-genie-umber.vercel.app/break-it): eight real attacks on the MCP server, run live from your browser, with every request and answer.
@@ -317,3 +322,4 @@ $0.30/$2.50, Gemini 3.1 Flash-Lite $0.25/$1.50, GPT-OSS 120B on Groq $0.15/$0.60
 | 25 Dec | Claude Code | New design with a real photo for each of the 46 dishes | Rejected the drawn food; chose this one from three mock-ups |
 | 25 Dec | Claude Code | Check from zero: fresh clone, every screen, 40 evals, messy conversations | Two more free models as backups, and prices now always come with a real dish name, after a model made one up |
 | 26 Dec | Claude Code | About 250 everyday messages through the rules, then messy conversations with the real AI | Asked for one more bug hunt before submitting. It found "under 2k" read as ₹2 and a mushroom allergy ignored without a word; both fixed |
+| 26 Dec | Claude Code | Demo video: recorded the live site, edited, first draft of the script | The voice and the Claude app recording are mine. Rejected the first sound mix; it had been cleaned too hard |
